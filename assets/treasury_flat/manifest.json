@@ -1,0 +1,12 @@
+{
+  "gameWidth": 405,
+  "gameHeight": 720,
+  "scale": 2,
+  "floorY": 592,
+  "wallLeftX": 48,
+  "wallRightX": 357,
+  "corniceBottomY": 81.5,
+  "continueButtonCenterY": 663.5,
+  "continueButtonW": 216,
+  "continueButtonH": 48
+}
