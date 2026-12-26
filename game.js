@@ -52254,6 +52254,123 @@ ${parts.join("\n")}
     }
   }
 
+  class PileEffort {
+    target;
+    age = 0;
+    phase = 0;
+    pulling = false;
+    cleared = false;
+    initialLoad = 0;
+    sides = /* @__PURE__ */ new Map();
+    nextSide = 1;
+    touched = [];
+    beat = false;
+    success = false;
+    effort = 0;
+    reset() {
+      this.sides.clear();
+      this.nextSide = 1;
+      this.target = void 0;
+      this.pulling = false;
+      this.age = this.phase = this.effort = this.initialLoad = 0;
+      this.cleared = this.beat = this.success = false;
+    }
+    finish() {
+      for (const body of this.touched) {
+        body.pileDrive = void 0;
+      }
+      this.touched.length = 0;
+    }
+    drive(b, x, y, lead = false) {
+      b.wake();
+      b.externalImpulseTime = Math.max(0.08, b.externalImpulseTime);
+      b.pileDrive = { x, y, lead };
+      this.touched.push(b);
+    }
+    prepare(dt, items, b, aim, level, bird, rip, strain, mobility = 1) {
+      const dx = aim.x - b.position.x, dy = aim.y - b.position.y;
+      const distance = Math.hypot(dx, dy);
+      if (!level || dt <= 0 || distance < 20) return this.reset();
+      if (this.target !== b) {
+        this.reset();
+        this.target = b;
+      }
+      this.pulling = this.success = this.beat = false;
+      const u = dx / distance, v = dy / distance;
+      const width = (b.aabb.maxX - b.aabb.minX) / 2;
+      const radius = Math.max(width, (b.aabb.maxY - b.aabb.minY) / 2);
+      let load = 0, contact = false;
+      for (const it of items) {
+        const o = it.body;
+        if (o === b || o.isStatic || o.weatherLocked || it.merging || it.type === ItemType.SEED) continue;
+        const x = it.x - b.position.x, y = it.y - b.position.y;
+        const front = x * u + y * v, side = y * u - x * v;
+        const r = Math.max(o.aabb.maxX - o.aabb.minX, o.aabb.maxY - o.aabb.minY) / 2;
+        if (front < 1 || Math.abs(side) > width + r - 5) continue;
+        if (front < r + radius + 24) contact = true;
+        if (front < 440) load += o.mass;
+      }
+      if (!contact && !(rip && load) && !(strain > 0.05 && !bird && load)) {
+        this.success = bird && this.age > 0.28 && !this.cleared;
+        this.cleared = true;
+        this.effort = this.age = this.phase = this.initialLoad = 0;
+        this.sides.clear();
+        return;
+      }
+      this.pulling = !bird;
+      this.cleared = false;
+      this.initialLoad = Math.max(load, this.initialLoad);
+      this.age += dt;
+      this.phase += dt;
+      if (this.phase >= 0.9) {
+        this.phase -= 0.9;
+        this.beat = bird;
+      }
+      this.effort = bird ? Math.min(1, this.phase / 0.8) : Math.min(1, strain / 1.4);
+      const burst = this.age >= 0.9 && this.phase < 0.16;
+      const capacity = bird ? 72 + level * 44 : level * 44;
+      const resistance = this.initialLoad + (bird ? 0 : b.mass * 0.6);
+      const power = Math.min(1, capacity / Math.max(1, resistance));
+      const wave = Math.sin(this.age * 22);
+      const stroke = Math.min(6, level);
+      const speed = mobility * (rip ? 325 : bird ? (9 + 1.7 * stroke + 2.5 * stroke ** 2 + 20 * Math.max(0, stroke - 3)) * power ** 2 * (burst ? 2 : 0.38 + this.effort * 0.72) : (9 + 15 * level) * power ** 2 * Math.min(1, this.age / 0.65));
+      const forward = Math.min(speed, distance * 6);
+      const wobble = bird || rip ? 0 : wave * 14 * Math.min(1, this.age / 0.45);
+      this.drive(b, u * forward - v * wobble, v * forward + u * wobble, true);
+      if (!bird && !rip) b.angularVelocity += wave * dt * 6;
+      const reach = rip ? 148 : 92 + 12 * stroke;
+      for (const it of items) {
+        const o = it.body;
+        if (o === b || o.isStatic || o.weatherLocked || it.merging || it.type === ItemType.SEED || it.architecture) continue;
+        const x = it.x - b.position.x, y = it.y - b.position.y;
+        const front = x * u + y * v, side = y * u - x * v;
+        if (Math.abs(side) > width + 94 || front > reach) continue;
+        if (front < -radius * 0.85) {
+          if (front > -radius - 155 && Math.abs(side) > width && (rip || bird && level >= 2)) {
+            const inward = Math.sign(side) * Math.min(265, speed * 2);
+            this.drive(o, v * inward, -u * inward + Math.max(0, o.velocity.y));
+          }
+          continue;
+        }
+        const gain = Math.min(1, (reach - front) / 80) * Math.max(0, Math.min(1, (width + 66 - Math.abs(side)) / 48));
+        if (!gain) continue;
+        let sign = this.sides.get(o);
+        if (!sign || Math.abs(side) > 24) {
+          sign = Math.abs(side) > 15 ? Math.sign(side) : this.nextSide;
+          if (Math.abs(side) <= 15) this.nextSide *= -1;
+          this.sides.set(o, sign);
+        }
+        const spread = sign * gain * (rip ? 255 : speed * 1.35);
+        const lift = gain * (rip ? 84 : speed * 0.4) * Math.max(0, 1 - Math.abs(side) / (width + 32));
+        const settle = Math.abs(side) > width + 15 || front < 0 ? Math.max(0, o.velocity.y) + lift : 0;
+        this.drive(o, u * lift - v * spread, v * lift + u * spread - Math.abs(u) * lift + settle);
+        if ((rip || bird && level >= 4 && power > 0.72 && this.age > 0.9) && this.initialLoad > 195 && !it.isSpecialArtifact && !it.cupLocked && front < radius + 58) {
+          o.pileDrive.yieldTo = b;
+        }
+      }
+    }
+  }
+
   let nextBodyId = 1;
   class RigidBody {
     rollingStone;
@@ -52277,10 +52394,12 @@ ${parts.join("\n")}
     shape;
     aabb;
     friction = 0.25;
+    vortexFriction = 1;
     frictionStatic = 0.32;
     isStatic = false;
     fixedRotation = false;
     sleeping = false;
+    weatherLocked = false;
     isFrozen = false;
     // Rome-style Pseudo-Static Anchor (монолитный фундамент кучи)
     isUnilateral = false;
@@ -52302,7 +52421,7 @@ ${parts.join("\n")}
     /** Steering cannot plough through loot. A falling load must still respond
      * to the bird even when the support solver misses a frame. */
     resistsPigeonPush(pigeon) {
-      return this.label.startsWith("item_") && pigeon.label === "caesar" && pigeon.userRef?.usesEnergy === false && (pigeon.userRef.isDragged || !pigeon.isSupported && this.position.y >= pigeon.position.y);
+      return !pigeon.pileDrive && this.label.startsWith("item_") && pigeon.label === "caesar" && pigeon.userRef?.usesEnergy === false && (pigeon.userRef.isDragged || !pigeon.isSupported && this.position.y >= pigeon.position.y);
     }
     isOneWayForCaesar = false;
     // Only treasury perches allow passage from below.
@@ -52312,6 +52431,7 @@ ${parts.join("\n")}
     hasSettledPose = false;
     settledTimer = 0;
     /** Deliberate external momentum must survive the support jitter filter. */
+    pileDrive;
     externalImpulseTime = 0;
     // Максимальное проникновение в контактах за подшаг
     maxPenetration = 0;
@@ -52324,6 +52444,8 @@ ${parts.join("\n")}
     userRef = null;
     // Избирательная фильтрация столкновений (например, проход в стене только для Цезаря)
     canCollideWith;
+    dragPassThrough;
+    releaseTarget;
     constructor(x, y, shape, opts = {}) {
       this.id = nextBodyId++;
       this.position = new Vec2(x, y);
@@ -52406,6 +52528,7 @@ ${parts.join("\n")}
      * Разморозить тело обратно в динамическое состояние при нарушении равновесия
      */
     unfreezeAnchor() {
+      if (this.weatherLocked) return this.freezeAnchor();
       if (this.isStatic) return;
       this.isFrozen = false;
       this.sleeping = false;
@@ -52425,6 +52548,12 @@ ${parts.join("\n")}
       this.velocity.y *= 0.998;
       if (!this.hasSettledPose || !this.isSupported) {
         this.velocity.y += gravity.y * this.gravityScale * dt;
+      }
+      if (this.pileDrive) {
+        this.velocity.x = this.pileDrive.x;
+        if (this.pileDrive.lead || this.pileDrive.y < 0 || this.velocity.y < this.pileDrive.y) {
+          this.velocity.y = this.pileDrive.y;
+        }
       }
       this.position.x += this.velocity.x * dt;
       this.position.y += this.velocity.y * dt;
@@ -52835,6 +52964,37 @@ ${parts.join("\n")}
     _cellPool = [];
   }
 
+  const vortexShapes = /* @__PURE__ */ new WeakMap();
+  function bevelPart(part) {
+    const vertices = part.vertices;
+    if (vertices.length < 3) return part;
+    let x = 0, y = 0;
+    for (const v of vertices) {
+      x += v.x;
+      y += v.y;
+    }
+    x /= vertices.length;
+    y /= vertices.length;
+    let inset = Infinity;
+    for (let i = 0; i < vertices.length; i++) {
+      const v = vertices[i], n = part.normals[i];
+      inset = Math.min(inset, Math.abs((v.x - x) * n.x + (v.y - y) * n.y));
+    }
+    if (inset < 0.5) return part;
+    const amount = Math.min(0.42, 6 / inset);
+    return new RoundedConvexShape(vertices.map((v) => new Vec2(
+      v.x + (x - v.x) * amount,
+      v.y + (y - v.y) * amount
+    )), part.radius + inset * amount, false);
+  }
+  function vortexShape(shape) {
+    if (shape instanceof CircleShape) return shape;
+    const cached = vortexShapes.get(shape);
+    if (cached) return cached;
+    const proxy = shape instanceof CompoundShape ? new CompoundShape(shape.children.map(bevelPart)) : shape instanceof RoundedConvexShape ? bevelPart(shape) : shape;
+    vortexShapes.set(shape, proxy);
+    return proxy;
+  }
   class CollisionDetector {
     /**
      * Проверка столкновения между парой тел и построение контактного манифольда
@@ -52842,8 +53002,9 @@ ${parts.join("\n")}
     static test(bodyA, bodyB) {
       if (bodyA.canCollideWith && !bodyA.canCollideWith(bodyB)) return null;
       if (bodyB.canCollideWith && !bodyB.canCollideWith(bodyA)) return null;
-      const sA = bodyA.shape;
-      const sB = bodyB.shape;
+      const swirl = bodyA.vortexFriction < 1 && bodyB.vortexFriction < 1;
+      const sA = swirl ? vortexShape(bodyA.shape) : bodyA.shape;
+      const sB = swirl ? vortexShape(bodyB.shape) : bodyB.shape;
       if (sA.type === "compound" || sB.type === "compound") {
         const partsA = sA instanceof CompoundShape ? sA.children : [sA];
         const partsB = sB instanceof CompoundShape ? sB.children : [sB];
@@ -53803,7 +53964,7 @@ ${parts.join("\n")}
               if (stampMap.get(childId) !== activeStamp) {
                 stampMap.set(childId, activeStamp);
                 const child = bodiesById.get(childId);
-                if (child && !child.isStatic && (rootIsSeed || !isSeedBody(child))) {
+                if (child && !child.isStatic && !child.weatherLocked && (rootIsSeed || !isSeedBody(child))) {
                   totalMass += child.mass;
                   queue.push(childId);
                 }
@@ -53853,7 +54014,7 @@ ${parts.join("\n")}
             if (stampMap.get(childId) !== stamp) {
               stampMap.set(childId, stamp);
               const child = bodiesById.get(childId);
-              if (child && !child.isStatic && (rootIsSeed || !isSeedBody(child))) {
+              if (child && !child.isStatic && !child.weatherLocked && (rootIsSeed || !isSeedBody(child))) {
                 totalMass += child.mass;
                 visit?.(child);
                 queue.push(childId);
@@ -54109,7 +54270,7 @@ ${parts.join("\n")}
     /**
      * Шаг 2. Итерации XPBD: нормали, кулоновское статическое/динамическое трение и драг
      */
-    static solveIterations(manifolds, dragJoint, subDt, iterations = 4, dragSqueezePressure = 0) {
+    static solveIterations(manifolds, dragJoint, subDt, iterations = 4, dragSqueezePressure = 0, dragDt = subDt) {
       manifolds.sort((mA, mB) => {
         const yA = Math.max(mA.bodyA.position.y, mA.bodyB.position.y);
         const yB = Math.max(mB.bodyA.position.y, mB.bodyB.position.y);
@@ -54117,7 +54278,7 @@ ${parts.join("\n")}
       });
       this._detectPinchedSeeds(manifolds);
       if (dragJoint) {
-        this._solveDragJoint(dragJoint, subDt, dragSqueezePressure, manifolds);
+        this._solveDragJoint(dragJoint, dragDt, dragSqueezePressure, manifolds);
       }
       for (let iter = 0; iter < iterations; iter++) {
         for (const m of manifolds) {
@@ -54272,6 +54433,14 @@ ${parts.join("\n")}
           effInvMassB = 0;
           effInvMassA = bA.invMass;
         }
+        if (bA.pileDrive?.lead && bB.pileDrive) {
+          effInvMassA = 0;
+          effInvMassB = bB.invMass;
+        }
+        if (bB.pileDrive?.lead && bA.pileDrive) {
+          effInvMassB = 0;
+          effInvMassA = bA.invMass;
+        }
         const effInvInertiaA = isCircleA || bA.isFrozen || effInvMassA === 0 ? 0 : bA.invInertia;
         const effInvInertiaB = isCircleB || bB.isFrozen || effInvMassB === 0 ? 0 : bB.invInertia;
         const w = effInvMassA + effInvMassB + effInvInertiaA * rnA * rnA + effInvInertiaB * rnB * rnB;
@@ -54355,7 +54524,7 @@ ${parts.join("\n")}
         return;
       }
       if (bA.resistsPigeonPush(bB) || bB.resistsPigeonPush(bA)) return;
-      const friction = m.friction;
+      const friction = m.friction * (bA.pileDrive || bB.pileDrive ? 0.12 : 1);
       const isCircleA = bA.shape instanceof CircleShape;
       const isCircleB = bB.shape instanceof CircleShape;
       const dxA = bA.isStatic || bA.isFrozen ? 0 : bA.position.x - bA.stepStartX;
@@ -54442,7 +54611,7 @@ ${parts.join("\n")}
           effFriction = Math.max(effFriction, 0.4);
         }
         if (!isCaesar && (bA.rollingStone || bB.rollingStone)) effFriction = Math.min(effFriction, 8e-3);
-        const maxFriction = effFriction * p.lambdaN;
+        const maxFriction = effFriction * p.lambdaN * (isCaesar ? 1 : Math.min(bA.vortexFriction, bB.vortexFriction));
         const oldLambdaT = p.lambdaT;
         p.lambdaT = V2.clamp(oldLambdaT + deltaLambdaT, -maxFriction, maxFriction);
         const trueDeltaLambdaT = p.lambdaT - oldLambdaT;
@@ -54476,6 +54645,14 @@ ${parts.join("\n")}
     static _solveDragJoint(joint, subDt, squeezePressure = 0, activeManifolds = []) {
       const b = joint.body;
       if (b.isStatic) return;
+      if (joint.iceImpulseLeft && joint.iceImpulseLeft > 0) {
+        joint.iceImpulseLeft = Math.max(0, joint.iceImpulseLeft - subDt);
+        return;
+      }
+      if (b.pileDrive?.lead) {
+        joint.strain = joint.isSuperStrength ? 0 : 1;
+        return;
+      }
       const dragMass = b.userRef?.canHandLift ? Math.min(40, b.mass) : b.mass;
       const overburden = b.overburdenMass || 0;
       const overburdenRatio = b.mass > 0 ? overburden / b.mass : 0;
@@ -54561,14 +54738,16 @@ ${parts.join("\n")}
       const currentWorldY = b.position.y + rY;
       const heavyLift = !grip.floorOnly && dragMass >= 56;
       let totalSag = 0;
-      let targetYAdjusted = joint.target.y;
+      const relic = b.userRef?.customRelicKind;
+      const hang = relic === "gold_magnet" ? 23 : relic === "seed_magnet" ? 16 : relic === "ice_freeze" ? 9 : 0;
+      let targetYAdjusted = joint.target.y + hang / Math.max(1, Math.sqrt(pullPower));
       if (b.label !== "caesar" && b.mass >= 15 && !b.isStatic && ((joint.dragTier || 0) > 1 || joint.isSuperStrength)) {
         const massProgress = Math.min(1, (dragMass - 15) / 60);
         const baseSag = massProgress * 38 + (dragMass >= 50 ? 22 : 0);
         const overburdenSag = overburdenRatio * 25;
         totalSag = Math.min(75, baseSag + overburdenSag);
         if (heavyLift || floorDrag && dragMass >= 76) totalSag = Math.min(totalSag, (HEAVY_TETHER_LENGTH - CUP_ANCHOR_OFFSET) * 0.32);
-        targetYAdjusted += totalSag;
+        targetYAdjusted = Math.max(targetYAdjusted, joint.target.y + totalSag);
       }
       const diffX = joint.target.x - currentWorldX;
       const diffY = floorDrag ? Math.max(0, targetYAdjusted - currentWorldY) : targetYAdjusted - currentWorldY;
@@ -54674,7 +54853,9 @@ ${parts.join("\n")}
         if (directionLength > directionThreshold && stretch > 0.01) {
           const pullX = effDirX / directionLength;
           const pullY = effDirY / directionLength;
-          const desiredSpeed = Math.min(speed, stretch * (isLight ? 14 : 4)) * Math.min(1, directionLength);
+          const rate = 1 / (joint.pullTimeScale ?? 1);
+          const followRate = relic === "gold_magnet" ? 8 : isLight ? 14 : 4;
+          const desiredSpeed = Math.min(speed, stretch * followRate) * Math.min(1, directionLength) * rate;
           const supportedMassFactor = loadedAmphora ? 1 + overburdenRatio : 1;
           const floorBreakaway = (floorDrag || heavyLift) && touching ? 2800 * Math.max(0.25, b.frictionStatic) * 1.65 * supportedMassFactor : 0;
           const liftAcceleration = heavyLift && !joint.isSuperStrength ? 2800 * Math.min(1.65, 1.15 * grip.liftCapacity / dragMass) : 0;
@@ -54685,7 +54866,7 @@ ${parts.join("\n")}
             dvX = pullX * desiredSpeed - b.velocity.x;
             dvY = pullY * desiredSpeed - b.velocity.y;
             const amount = Math.hypot(dvX, dvY);
-            const scale = amount > 0 ? Math.min(1, maxAcceleration * subDt / amount) : 0;
+            const scale = amount > 0 ? Math.min(1, maxAcceleration * rate * rate * subDt / amount) : 0;
             dvX *= scale;
             dvY *= scale;
           } else {
@@ -54966,7 +55147,7 @@ ${parts.join("\n")}
               const fricStrength = bA.rollingStone || bB.rollingStone || isUnilateral || isSteep || isCaesarDragged || isSmallUnderCaesar ? 0 : 0.55;
               if (fricStrength > 0) {
                 const freeImpulseT = -relVt / totalInvMass;
-                const frictionBudget = Math.sqrt(bA.friction * bB.friction) * impulse;
+                const frictionBudget = Math.sqrt(bA.friction * bB.friction) * impulse * (isCaesarA || isCaesarB ? 1 : Math.min(bA.vortexFriction, bB.vortexFriction));
                 const impulseT = hasTreasureGrip ? V2.clamp(freeImpulseT, -frictionBudget, frictionBudget) : freeImpulseT * fricStrength;
                 if (!bA.isStatic && !bA.sleeping && !bA.isFrozen && invMassA > 0) {
                   bA.velocity.x -= tangX * invMassA * impulseT;
@@ -55163,6 +55344,18 @@ ${parts.join("\n")}
         return false;
       }
       this.endDrag();
+      if (body.dragPassThrough) {
+        body.releaseTarget = void 0;
+        SleepingSystem.invalidateSupportBranch(body, this.bodies);
+        body.overburdenMass = 0;
+        for (const { bodyA, bodyB, points } of this._activeManifolds) {
+          if (body !== bodyA && body !== bodyB) continue;
+          const other = body === bodyA ? bodyB : bodyA;
+          if (!other.isStatic && !isSeedBody(other) && !body.dragPassThrough(other) && other.position.y < body.position.y - 4 && points.some((p) => (body === bodyA ? -p.normal.y : p.normal.y) > 0.65)) {
+            body.overburdenMass += other.mass;
+          }
+        }
+      }
       const mass = body.mass;
       const isSeed = isLightDragBody(body);
       const overburden = body.overburdenMass || 0;
@@ -55289,8 +55482,33 @@ ${parts.join("\n")}
      * Завершить захват
      */
     endDrag() {
+      const body = this._dragJoint?.body;
+      if (body?.dragPassThrough && this.bodies.includes(body) && this._insideCargo(body)) {
+        body.releaseTarget = this._nearestGap(body);
+        body.velocity.set(0, 0);
+      }
       this._dragJoint = null;
       this._dragInvalidated = false;
+    }
+    _insideCargo(body) {
+      return this.bodies.some((other) => other !== body && body.dragPassThrough?.(other) && CollisionDetector.test(body, other)?.points.some((p) => p.penetration > 0.5));
+    }
+    // Probe without moving the real body or changing its velocity. Prefer upward exits on ties.
+    _nearestGap(body) {
+      const probe = new RigidBody(body.position.x, body.position.y, body.shape, { mass: body.mass });
+      probe.setAngle(body.angle);
+      for (let radius = 8; radius <= GAME_H; radius += 8) {
+        for (let i = 0; i < 16; i++) {
+          const angle = i * Math.PI / 8;
+          probe.setPosition(body.position.x + Math.sin(angle) * radius, body.position.y - Math.cos(angle) * radius);
+          const box = probe.aabb;
+          if (box.minX < WALL_W || box.maxX > GAME_W - WALL_W || box.minY < WALL_W || box.maxY > GAME_H - WALL_W) continue;
+          if (!this.bodies.some((other) => other !== body && other.aabb.maxX >= box.minX && other.aabb.minX <= box.maxX && other.aabb.maxY >= box.minY && other.aabb.minY <= box.maxY && CollisionDetector.test(probe, other)?.points.some((p) => p.penetration > 0))) {
+            return new Vec2(probe.position.x, probe.position.y);
+          }
+        }
+      }
+      return new Vec2(body.position.x, body.position.y - 32);
     }
     get isDragging() {
       return this._dragJoint !== null;
@@ -55304,29 +55522,48 @@ ${parts.join("\n")}
     /**
      * Шаг симуляции: детерминированные 3 подшага XPBD
      */
-    update(dtSeconds) {
+    update(dtSeconds, controlled, controlDt = dtSeconds) {
+      const handDt = Math.min(controlDt, 0.04) / this.substeps;
       const clampedDt = Math.min(dtSeconds, 0.04);
       const subDt = clampedDt / this.substeps;
+      for (const body of this.bodies) {
+        if (!body.releaseTarget) continue;
+        if (!this._insideCargo(body)) {
+          body.releaseTarget = void 0;
+          body.velocity.set(0, 0);
+          continue;
+        }
+        const dx = body.releaseTarget.x - body.position.x;
+        const dy = body.releaseTarget.y - body.position.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 4) body.releaseTarget = this._nearestGap(body);
+        body.wake();
+        body.hasSettledPose = false;
+        const speed = Math.min(240 / Math.max(1, dist), 1 / Math.max(1e-3, clampedDt));
+        body.velocity.set(dx * speed, dy * speed);
+      }
       for (let i = 0; i < this.bodies.length; i++) {
         const b = this.bodies[i];
         if (b.regraspCooldown > 0) {
           b.regraspCooldown = Math.max(0, b.regraspCooldown - dtSeconds);
         }
       }
-      if (this._dragJoint) {
+      if (this._dragJoint && !this._dragJoint.body.weatherLocked) {
+        const gripDt = this._dragJoint.body === controlled ? controlDt : dtSeconds;
         const isLiftingTier4 = this._dragJoint.weightTier === WeightTier.TIER_4_HEAVY_LIFT && !this._dragJoint.isSuperStrength && this._dragTargetWorld.y < (this._dragJoint.startDragY ?? this._dragJoint.body.position.y) - 6;
         if (this._dragJoint.weightTier !== WeightTier.TIER_4_HEAVY_LIFT || isLiftingTier4) {
-          this._dragJoint.holdTimer = (this._dragJoint.holdTimer || 0) + dtSeconds;
+          this._dragJoint.holdTimer = (this._dragJoint.holdTimer || 0) + gripDt;
         } else {
-          this._dragJoint.holdTimer = Math.max(0, (this._dragJoint.holdTimer || 0) - dtSeconds * 0.5);
+          this._dragJoint.holdTimer = Math.max(0, (this._dragJoint.holdTimer || 0) - gripDt * 0.5);
         }
         if (!this._dragJoint.isSuperStrength && this._dragJoint.maxHoldTime && this._dragJoint.holdTimer >= this._dragJoint.maxHoldTime) {
           this._dragJoint.body.regraspCooldown = 0.8;
+          if (this._dragJoint.body === controlled) controlled = void 0;
           this.endDrag();
         }
         if (this._dragJoint) {
           if (this._dragJoint.breakawayDuration && this._dragJoint.breakawayDuration > 0) {
-            this._dragJoint.breakawayTimer = (this._dragJoint.breakawayTimer || 0) + clampedDt;
+            this._dragJoint.breakawayTimer = (this._dragJoint.breakawayTimer || 0) + Math.min(gripDt, 0.04);
             const t = Math.min(1, (this._dragJoint.breakawayTimer ?? 0) / this._dragJoint.breakawayDuration);
             this._dragJoint.breakawayProgress = t * t * (3 - 2 * t);
           } else {
@@ -55365,7 +55602,7 @@ ${parts.join("\n")}
       for (let step = 0; step < this.substeps; step++) {
         for (let i = 0; i < this.bodies.length; i++) {
           const b = this.bodies[i];
-          b.predict(subDt, this.gravity);
+          b.predict(b === controlled ? handDt : subDt, this.gravity);
           if (b.label === "caesar" && !b.sleeping && !b.isFrozen && Math.hypot(b.position.x - b.prevPosition.x, b.position.y - b.prevPosition.y) > 2) {
             guardTravel(b, solids, b.prevPosition.x, b.prevPosition.y);
             b.stepStartX = b.position.x;
@@ -55380,6 +55617,10 @@ ${parts.join("\n")}
           const pair = pairs[pIdx];
           if (pair.bodyA.canCollideWith && !pair.bodyA.canCollideWith(pair.bodyB)) continue;
           if (pair.bodyB.canCollideWith && !pair.bodyB.canCollideWith(pair.bodyA)) continue;
+          if (pair.bodyA.pileDrive?.yieldTo === pair.bodyB || pair.bodyB.pileDrive?.yieldTo === pair.bodyA) continue;
+          const held = this._dragJoint?.body;
+          if ((pair.bodyA === held || pair.bodyA.releaseTarget) && pair.bodyA.dragPassThrough?.(pair.bodyB)) continue;
+          if ((pair.bodyB === held || pair.bodyB.releaseTarget) && pair.bodyB.dragPassThrough?.(pair.bodyA)) continue;
           const manifold = CollisionDetector.test(pair.bodyA, pair.bodyB);
           if (manifold) {
             activeManifolds.push(manifold);
@@ -55542,11 +55783,11 @@ ${parts.join("\n")}
           const normY = m.points[0].normal.y;
           const isAUpper = m.bodyA.position.y < m.bodyB.position.y - 4;
           const isBUpper = m.bodyB.position.y < m.bodyA.position.y - 4;
-          if (normY < -0.65 && isBUpper && !m.bodyA.isStatic && !m.bodyB.isStatic && !isSeedBody(m.bodyB)) {
+          if (normY < -0.65 && !m.bodyB.weatherLocked && isBUpper && !m.bodyA.isStatic && !m.bodyB.isStatic && !isSeedBody(m.bodyB)) {
             if (m.bodyA.mass > 4.5 && (m.bodyA.isSupported || m.bodyA.label !== "caesar")) {
               m.bodyA.overburdenMass += m.bodyB.mass;
             }
-          } else if (normY > 0.65 && isAUpper && !m.bodyB.isStatic && !m.bodyA.isStatic && !isSeedBody(m.bodyA)) {
+          } else if (normY > 0.65 && !m.bodyA.weatherLocked && isAUpper && !m.bodyB.isStatic && !m.bodyA.isStatic && !isSeedBody(m.bodyA)) {
             if (m.bodyB.mass > 4.5 && (m.bodyB.isSupported || m.bodyB.label !== "caesar")) {
               m.bodyB.overburdenMass += m.bodyA.mass;
             }
@@ -55585,10 +55826,11 @@ ${parts.join("\n")}
         }
         XPBDSolver.solveIterations(
           this._activeManifolds,
-          this._dragJoint,
+          this._dragJoint?.body.weatherLocked ? null : this._dragJoint,
           subDt,
           currentIterations,
-          dragPressure
+          dragPressure,
+          controlled && this._dragJoint?.body === controlled ? handDt : subDt
         );
         this._preventClosedHatchTunneling(closedHatches);
         for (const b of this.bodies) {
@@ -55596,10 +55838,10 @@ ${parts.join("\n")}
           if (b.label === "caesar" && !b.sleeping && !b.isFrozen) {
             guardTravel(b, solids, b.prevPosition.x, b.prevPosition.y);
           }
-          b.deriveVelocities(subDt, isDragged);
+          b.deriveVelocities(b === controlled ? handDt : subDt, isDragged);
         }
         for (let vIter = 0; vIter < 3; vIter++) {
-          XPBDSolver.projectVelocities(this._activeManifolds, this._dragJoint);
+          XPBDSolver.projectVelocities(this._activeManifolds, this._dragJoint?.body.weatherLocked ? null : this._dragJoint);
         }
         XPBDSolver.solveSpinResistance(this._activeManifolds, subDt);
       }
@@ -56555,7 +56797,7 @@ ${parts.join("\n")}
     seed_cache: { name: "Seed Cache", symbol: "✦", target: "treasure", instruction: "Throw, drop, or smash into walls & treasures to shatter the glass (12 seeds)" },
     explosion: { name: "Explosion", symbol: "✹", target: "treasure", instruction: "Touch treasure or a block: scatter the rubble" },
     erase_copies: { name: "Remove Copies", symbol: "⊗", target: "treasure", instruction: "Touch treasure or a block: remove all its copies" },
-    weightless: { name: "Mercury's Weight", symbol: "↑", target: "treasure", instruction: "Touch treasure or a block: make it lighter" },
+    weightless: { name: "Mercury's Weight", symbol: "↑", target: "treasure", instruction: "Touch treasure or a block to make it and nearby objects weightless" },
     clepsydra: { name: "Clepsydra", symbol: "⌛", target: "treasure", instruction: "Touch treasure or a block: skip 3 drops" },
     janus_mask: { name: "Janus’s Mask", symbol: "◐", target: "treasure", instruction: "Touch treasure or a block: merge without a pair" },
     fortune_die: { name: "Fortuna’s Die", symbol: "⚄", target: "treasure", instruction: "Touch treasure or a block: request a copy" },
@@ -56644,6 +56886,9 @@ ${parts.join("\n")}
       this.refreshTextures();
     }
     glowGain = 0;
+    hideLightLayers() {
+      this.glow.visible = this.emission.visible = false;
+    }
     liquidVolume = 0;
     liquidPolygons = [];
     grains = [];
@@ -57046,6 +57291,7 @@ ${parts.join("\n")}
       try {
         const tex = await loadLayer(url);
         if (tex && tex.width > 1) {
+          tex.source.autoGenerateMipmaps = true;
           itemTextures[type] = tex;
         }
       } catch (err) {
@@ -57160,6 +57406,38 @@ ${parts.join("\n")}
     return g;
   }
 
+  const PAPER_MASS = 8;
+  function configurePaper(body) {
+    const shape = new RoundedConvexShape([], 5, false);
+    shape.setBox(15, 27);
+    const data = shape.computeMassData(1);
+    body.setShape(shape);
+    body.mass = PAPER_MASS;
+    body.invMass = body.originalInvMass = 1 / PAPER_MASS;
+    body.inertia = data.inertia * PAPER_MASS / data.mass;
+    body.invInertia = body.originalInvInertia = 1 / body.inertia;
+    body.label = "paper";
+    body.friction = 0.48;
+    body.frictionStatic = 0.68;
+    body.wake();
+  }
+  function paperPressure(body, world, seconds, dt, loads) {
+    let supported = false, load = 0;
+    for (const m of world.activeManifolds) {
+      if (!m.points.length || m.bodyA !== body && m.bodyB !== body) continue;
+      const first = m.bodyA === body;
+      const other = first ? m.bodyB : m.bodyA;
+      const ny = m.points[0].normal.y * (first ? 1 : -1);
+      if (ny > 0.55) supported = true;
+      if (ny < -0.55 && other.position.y < body.position.y && !other.isStatic && other.label !== "caesar" && !isSeedBody(other)) {
+        loads?.push(other);
+        load += (other.mass * other.gravityScale + other.overburdenMass) * -ny;
+      }
+    }
+    return supported && load >= 40 ? seconds + dt : 0;
+  }
+  const PAPER_CRUSH_SECONDS = 0.12;
+
   function buildSpecialShape(kind) {
     const parts = SPECIAL_ART[kind].parts.map((points) => new RoundedConvexShape(points.map(([x, y]) => new Vec2(x * specialItemScale(), y * specialItemScale())), 0, false));
     return parts.length === 1 ? parts[0] : new CompoundShape(parts);
@@ -57195,8 +57473,12 @@ ${parts.join("\n")}
     stoneAttachment;
     requiredCupRank = 0;
     cupLocked = false;
+    get isPaper() {
+      return this.customRelicKind === "paper";
+    }
+    paperPressureSeconds = 0;
     get mergeKey() {
-      return this.cupLocked ? `locked_${this.body.id}` : this.architecture ? `stone_${stoneMergeKey(this.architecture)}` : `item_${this.type}`;
+      return this.isPaper ? "paper" : this.cupLocked ? `locked_${this.body.id}` : this.architecture ? `stone_${stoneMergeKey(this.architecture)}` : `item_${this.type}`;
     }
     get canHandLift() {
       const spec = this.architecture;
@@ -57387,8 +57669,33 @@ ${parts.join("\n")}
       this.view.getChildByLabel("special-badge")?.destroy();
       this.updateItemVisual();
     }
+    get paperSprite() {
+      return this.isPaper ? this._seedSprite : null;
+    }
+    setPaper(texture) {
+      this.customRelicKind = "paper";
+      configurePaper(this.body);
+      this.config = {
+        ...this.config,
+        label: "Scroll",
+        size: 32,
+        physics: { ...this.config.physics, mass: PAPER_MASS }
+      };
+      const index = this.view.getChildIndex(this._highlight);
+      this._highlight.destroy();
+      this._highlight = this._buildHighlight();
+      this.view.addChildAt(this._highlight, index);
+      this._seedSprite.texture = texture;
+      this.updateItemVisual();
+    }
     updateItemVisual() {
       if (!this._seedSprite) return;
+      if (this.isPaper) {
+        this._sprite.visible = this._label.visible = false;
+        this._seedSprite.visible = true;
+        this._seedSprite.scale.set(0.2);
+        return;
+      }
       if (this.specialKind) {
         this._sprite.visible = false;
         this._seedSprite.visible = false;
@@ -58308,6 +58615,8 @@ ${parts.join("\n")}
 
   const files = {
     tutorialRoll: "tutorial-roll.png",
+    tutorialPaper: "tutorial-paper.png",
+    tutorialQuestion: "tutorial-question.png",
     upgrades: "upgrade-atlas.png",
     board: "IntroBoard.png",
     strip: "HOLD-TO-FLY.png",
@@ -58336,7 +58645,9 @@ ${parts.join("\n")}
   const menuAssetUrl = (file) => new URL(`assets/menus/${file}`, document.baseURI).href;
   async function preloadMenuAssets() {
     await Promise.all(Object.entries(files).map(async ([name, file]) => {
-      textures$1.set(name, await Assets.load(menuAssetUrl(file)));
+      const texture = await Assets.load(menuAssetUrl(file));
+      if (name === "tutorialPaper" || name === "tutorialQuestion") texture.source.autoGenerateMipmaps = true;
+      textures$1.set(name, texture);
     }));
     await document.fonts.load('24px "Caesar Dressing"');
   }
@@ -59214,13 +59525,13 @@ ${parts.join("\n")}
   const pigeonAudio = new PigeonAudioManager();
 
   const ink$1 = 2626587, orange = 16749100, red = 16726322;
-  const clamp$3 = (x) => Math.min(1, Math.max(0, x));
+  const clamp$4 = (x) => Math.min(1, Math.max(0, x));
   function mix$2(a, b, t) {
     const channel = (shift) => Math.round((a >> shift & 255) * (1 - t) + (b >> shift & 255) * t);
     return channel(16) * 65536 + channel(8) * 256 + channel(0);
   }
   function heat(t) {
-    return t < 0.65 ? mix$2(16768822, orange, clamp$3(t / 0.65)) : mix$2(orange, red, clamp$3((t - 0.65) / 0.35));
+    return t < 0.65 ? mix$2(16768822, orange, clamp$4(t / 0.65)) : mix$2(orange, red, clamp$4((t - 0.65) / 0.35));
   }
   const top = -Math.PI / 2, circle = Math.PI * 2;
   const gold$1 = 16764750;
@@ -59268,7 +59579,7 @@ ${parts.join("\n")}
       }
       this.burning = burning;
       this.phase += dt * (6 + 12 * danger);
-      const target = clamp$3(load / Math.max(1, crush.lethalLoad));
+      const target = clamp$4(load / Math.max(1, crush.lethalLoad));
       this.arc += Math.max(-1.5 * dt, Math.min(1.5 * dt, target - this.arc));
       const g = this.ring.clear();
       const pulse = (1 - Math.cos(this.phase)) * 0.5;
@@ -59363,7 +59674,7 @@ ${parts.join("\n")}
         return;
       }
       const phase = n - remaining;
-      const pulse = clamp$3((phase + 0.02) / 0.07) * clamp$3(1 - (phase - 0.05) / 0.32) ** 2;
+      const pulse = clamp$4((phase + 0.02) / 0.07) * clamp$4(1 - (phase - 0.05) / 0.32) ** 2;
       this.flash.alpha = pulse * (n <= 3 ? 0.78 : 0.58);
       this.dial.scale.set(0.88 + 0.21 * pulse);
       this.digit.text = String(n);
@@ -59385,7 +59696,7 @@ ${parts.join("\n")}
     const frontier = /* @__PURE__ */ new Set();
     const edges = /* @__PURE__ */ new Map();
     function connect(lower, upper) {
-      if (!upper || upper.isStatic || isSeedBody(upper) || upper === c.body || !bodies.has(upper.id)) return;
+      if (!upper || upper.isStatic || upper.weatherLocked || isSeedBody(upper) || upper === c.body || !bodies.has(upper.id)) return;
       if (!selected.has(upper)) frontier.add(upper);
       if (!edges.has(upper)) edges.set(upper, /* @__PURE__ */ new Set());
       edges.get(upper).add(lower);
@@ -59408,7 +59719,7 @@ ${parts.join("\n")}
     return { nodes, edges };
   }
   const emptyHold = 0.7;
-  const smooth$1 = (t) => t * t * (3 - 2 * t);
+  const smooth$2 = (t) => t * t * (3 - 2 * t);
   class PressureOverlay extends Container {
     tree = new Graphics();
     fill = new Graphics();
@@ -59462,18 +59773,18 @@ ${parts.join("\n")}
       const keep = this.emptyTime > 0 || this.markers.size > 0;
       if (!keep) this.fading = true;
       if (this.intro === 0) this.fading = false;
-      this.intro = clamp$3(this.intro + dt * (keep ? 1 / 0.22 : -1 / 0.18));
-      this.alpha = smooth$1(clamp$3(this.intro * 2));
+      this.intro = clamp$4(this.intro + dt * (keep ? 1 / 0.22 : -1 / 0.18));
+      this.alpha = smooth$2(clamp$4(this.intro * 2));
       this.visible = this.intro > 0;
       if (!this.visible) return;
       const t = this.intro;
-      const pose = (a, b, h) => t < 7 / 22 ? a + (b - a) * smooth$1(t * 22 / 7) : t < 14 / 22 ? b + (h - b) * smooth$1((t * 22 - 7) / 7) : h + (1 - h) * smooth$1((t * 22 - 14) / 8);
+      const pose = (a, b, h) => t < 7 / 22 ? a + (b - a) * smooth$2(t * 22 / 7) : t < 14 / 22 ? b + (h - b) * smooth$2((t * 22 - 7) / 7) : h + (1 - h) * smooth$2((t * 22 - 14) / 8);
       const burning = !immune && crush.accumulating && danger > 0;
       this.expansion += ((burning ? 1 : 0) - this.expansion) * (1 - Math.exp(-dt / 0.11));
       const size = 0.8 + 0.32 * this.expansion;
-      if (this.fading) this.badge.scale.set(0.8 * smooth$1(t), 0.8 * t);
+      if (this.fading) this.badge.scale.set(0.8 * smooth$2(t), 0.8 * t);
       else this.badge.scale.set(size * pose(0.3, 1.1, 0.94), size * pose(0.15, 0.85, 1.06));
-      this.badge.alpha += ((danger > 0 ? 1 : 0.55 + 0.45 * clamp$3(this.load / limit)) - this.badge.alpha) * (1 - Math.exp(-dt / 0.09));
+      this.badge.alpha += ((danger > 0 ? 1 : 0.55 + 0.45 * clamp$4(this.load / limit)) - this.badge.alpha) * (1 - Math.exp(-dt / 0.09));
       const { x, y } = c.body.position;
       this.badge.position.set(x, y + 8);
       const count = [0, 1, 3, 5][this.tier];
@@ -59547,16 +59858,16 @@ ${parts.join("\n")}
           const retiring = handoff || d === void 0 && (!depth.has(base) || e.missing > 0.35) || e.missing > 1;
           if (!retiring && ready && !e.missing && e.stable >= 0.1 && d !== void 0) {
             const duration = m.links.size > 1 && m.size > 0.5 ? 0.25 : Math.max(0.12, 0.18 - 0.02 * (d - 1));
-            e.reach = clamp$3(e.reach + dt / duration);
+            e.reach = clamp$4(e.reach + dt / duration);
           } else if (retiring && (!children.has(b) || replacement || !e.reach)) {
-            e.reach = clamp$3(e.reach - dt / 0.22);
+            e.reach = clamp$4(e.reach - dt / 0.22);
             if (!e.reach) {
               m.links.delete(base);
               continue;
             }
           }
           if (!e.reach) continue;
-          const k = smooth$1(e.reach);
+          const k = smooth$2(e.reach);
           const mx = (m.x + p.x) / 2, my = (m.y + p.y) / 2;
           const lag = Math.exp(-dt / 0.085);
           e.mid.x = mx + Math.max(-6, Math.min(6, (e.mid.x - mx) * lag));
@@ -59564,11 +59875,11 @@ ${parts.join("\n")}
           const cx = p.x + (e.mid.x - p.x) * k, cy = p.y + (e.mid.y - p.y) * k;
           const ex = cx * (1 - k) + (e.mid.x + (m.x - e.mid.x) * k) * k;
           const ey = cy * (1 - k) + (e.mid.y + (m.y - e.mid.y) * k) * k;
-          const a = clamp$3(k * 4);
-          const load = clamp$3(m.load / limit);
+          const a = clamp$4(k * 4);
+          const load = clamp$4(m.load / limit);
           const width = 2.2 + 2.6 * load;
           const parent = this.markers.get(base);
-          const lower = base === root ? clamp$3(this.load / limit) : clamp$3((parent?.load ?? m.load) / limit);
+          const lower = base === root ? clamp$4(this.load / limit) : clamp$4((parent?.load ?? m.load) / limit);
           const tone = heat(lower);
           g.moveTo(p.x, p.y).quadraticCurveTo(cx, cy, ex, ey).stroke({ color: ink$1, width: width + 2.6, alpha: a, cap: "round" });
           let x0 = p.x, y0 = p.y;
@@ -59592,15 +59903,15 @@ ${parts.join("\n")}
           }
         }
         const arrived = [...m.links.values()].some((e) => e.reach >= 0.98);
-        m.size = clamp$3(m.size + dt * (arrived ? 1 / 0.115 : -1 / 0.075));
+        m.size = clamp$4(m.size + dt * (arrived ? 1 / 0.115 : -1 / 0.075));
         if (!m.links.size && !m.size) this.markers.delete(b);
       }
       for (const m of this.markers.values()) {
         if (!m.size) continue;
-        const p = m, alpha = smooth$1(m.size);
+        const p = m, alpha = smooth$2(m.size);
         const r = (4 + 3 * Math.min(1, m.load / limit)) * (0.35 + 0.65 * alpha);
         g.circle(p.x, p.y, r + 1.3).fill({ color: ink$1, alpha });
-        fill.circle(p.x, p.y, r).fill({ color: heat(clamp$3(m.load / limit)), alpha });
+        fill.circle(p.x, p.y, r).fill({ color: heat(clamp$4(m.load / limit)), alpha });
       }
     }
   }
@@ -73045,17 +73356,22 @@ ${parts.join("\n")}
   }
 
   const N = 16;
-  const smooth = (x) => {
+  const smooth$1 = (x) => {
     const t = Math.max(0, Math.min(1, x));
     return t * t * (3 - 2 * t);
   };
+  let threadSeconds = 0;
+  function setAriadneSeconds(seconds) {
+    threadSeconds = Math.max(0, seconds);
+  }
   let extraCupReachPx = 0;
   function setExtraCupReach(px) {
     extraCupReachPx = Math.max(0, px);
   }
   const cupReach = (rank) => 216 + 20 * Math.min(6, Math.max(0, rank)) + extraCupReachPx;
-  function leashTarget(ax, ay, x, y, rank) {
-    const dx = x - ax, dy = y - ay, d = Math.hypot(dx, dy), radius = cupReach(rank);
+  function leashTarget(ax, ay, x, y, rank, extension = 0) {
+    if (threadSeconds > 0) return { x, y, effort: 0 };
+    const dx = x - ax, dy = y - ay, d = Math.hypot(dx, dy), radius = cupReach(rank) + extension;
     const effort = Math.min(1, Math.max(0, (d - radius) / 24));
     if (d <= radius) return { x, y, effort };
     return { x: ax + dx * radius / d, y: ay + dy * radius / d, effort };
@@ -73080,14 +73396,24 @@ ${parts.join("\n")}
     }
     draw(g, dt, ax, ay, bx, by, rank, blocked = false) {
       const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
+      if (threadSeconds > 0) {
+        this.reset();
+        if (!Number.isFinite(d) || d < 1) return;
+        const light = threadSeconds > 3 ? 1 : 0.62 + 0.38 * Math.cos(threadSeconds * Math.PI * 6);
+        const midX = (ax + bx) / 2, midY = (ay + by) / 2 + Math.min(32, d * 0.12);
+        for (const [width, color, alpha2] of [[8, 16753664, 0.24], [3.5, 16757760, 1], [1.5, 16775357, 1]]) {
+          g.moveTo(ax, ay).quadraticCurveTo(midX, midY, bx, by).stroke({ width, color, alpha: alpha2 * light });
+        }
+        return;
+      }
       const reach = cupReach(rank);
       const ratio = d / reach;
       if (!Number.isFinite(d) || ratio <= 0.4) {
         this.reset();
         return;
       }
-      const alpha = smooth((ratio - 0.4) / 0.36);
-      const taut = smooth((ratio - 0.67) / 0.33);
+      const alpha = smooth$1((ratio - 0.4) / 0.36);
+      const taut = smooth$1((ratio - 0.67) / 0.33);
       const sag = reach * 0.145 * (1 - taut);
       const bow = 0.52 * sag * (dy / d) ** 4;
       const pts = this.points, first = pts[0], last = pts[N];
@@ -73144,8 +73470,8 @@ ${parts.join("\n")}
           p.y += (first.y + (last.y - first.y) * t + 4 * t * (1 - t) * sag - p.y) * straighten;
         }
       }
-      const glow = smooth((this.tension - 0.45) / 0.55);
-      const vibration = 0.85 * smooth((ratio - 0.955) / 0.045) * Math.sin(this.phase);
+      const glow = smooth$1((this.tension - 0.45) / 0.55);
+      const vibration = 0.85 * smooth$1((ratio - 0.955) / 0.045) * Math.sin(this.phase);
       const stroke = (width, color, opacity) => {
         g.moveTo(ax, ay);
         for (let i = 1; i < N; i++) {
@@ -73272,7 +73598,7 @@ ${parts.join("\n")}
   const SEED_PNG_BASE64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFwAAABgCAYAAACQVxWOAAAACXBIWXMAAAsTAAALEwEAmpwYAAAKaWlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgOS4xLWMwMDIgNzkuYTZhNjM5NiwgMjAyNC8wMy8xMi0wNzo0ODoyMyAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnhtcE1NPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvbW0vIiB4bWxuczpzdEV2dD0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL3NUeXBlL1Jlc291cmNlRXZlbnQjIiB4bWxuczpzdFJlZj0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL3NUeXBlL1Jlc291cmNlUmVmIyIgeG1sbnM6cGhvdG9zaG9wPSJodHRwOi8vbnMuYWRvYmUuY29tL3Bob3Rvc2hvcC8xLjAvIiB4bWxuczp0aWZmPSJodHRwOi8vbnMuYWRvYmUuY29tL3RpZmYvMS4wLyIgeG1sbnM6ZXhpZj0iaHR0cDovL25zLmFkb2JlLmNvbS9leGlmLzEuMC8iIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDI1LjEyIChXaW5kb3dzKSIgeG1wOkNyZWF0ZURhdGU9IjIwMjYtMDUtMTZUMTA6Mjk6NTYrMDM6MDAiIHhtcDpNZXRhZGF0YURhdGU9IjIwMjYtMDUtMTZUMTA6MzA6MzUrMDM6MDAiIHhtcDpNb2RpZnlEYXRlPSIyMDI2LTA1LTE2VDEwOjMwOjM1KzAzOjAwIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDoxYmQ1MWI1Ny0wNDNmLTNjNDItOWQyNi03NjFiZGEyZGM5NjUiIHhtcE1NOkRvY3VtZW50SUQ9ImFkb2JlOmRvY2lkOnBob3Rvc2hvcDpiMmNmZDkxZS00Zjc5LWFlNGMtOGZiNS1iMjBhYWQ1YjNiZjEiIHhtcE1NOk9yaWdpbmFsRG9jdW1lbnRJRD0ieG1wLmRpZDphNjAyYmIyZi0xMTc0LWI0NDgtYTM3Mi04ZWNjMGI5MTliN2EiIHBob3Rvc2hvcDpDb2xvck1vZGU9IjMiIHRpZmY6T3JpZW50YXRpb249IjEiIHRpZmY6WFJlc29sdXRpb249IjcyMDAwMC8xMDAwMCIgdGlmZjpZUmVzb2x1dGlvbj0iNzIwMDAwLzEwMDAwIiB0aWZmOlJlc29sdXRpb25Vbml0PSIyIiBleGlmOkNvbG9yU3BhY2U9IjY1NTM1IiBleGlmOlBpeGVsWERpbWVuc2lvbj0iOTIiIGV4aWY6UGl4ZWxZRGltZW5zaW9uPSI5NiI+IDx4bXBNTTpIaXN0b3J5PiA8cmRmOlNlcT4gPHJkZjpsaSBzdEV2dDphY3Rpb249ImNyZWF0ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6YTYwMmJiMmYtMTE3NC1iNDQ4LWEzNzItOGVjYzBiOTE5YjdhIiBzdEV2dDp3aGVuPSIyMDI2LTA1LTE2VDEwOjI5OjU2KzAzOjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgMjUuMTIgKFdpbmRvd3MpIi8+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJzYXZlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDpkZDQ1NWYzOS1jYzZlLTdkNDUtYmJlNy02ZTliOWY4ZjEzZmQiIHN0RXZ0OndoZW49IjIwMjYtMDUtMTZUMTA6MzA6MDkrMDM6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCAyNS4xMiAoV2luZG93cykiIHN0RXZ0OmNoYW5nZWQ9Ii8iLz4gPHJkZjpsaSBzdEV2dDphY3Rpb249InNhdmVkIiBzdEV2dDppbnN0YW5jZUlEPSJ4bXAuaWlkOjYxZTlkNmRkLTcwOTAtYzA0Mi05NGU5LWM1MWQzZjIyOTc0NiIgc3RFdnQ6d2hlbj0iMjAyNi0wNS0xNlQxMDozMDozNSswMzowMCIgc3RFdnQ6c29mdHdhcmVBZ2VudD0iQWRvYmUgUGhvdG9zaG9wIDI1LjEyIChXaW5kb3dzKSIgc3RFdnQ6Y2hhbmdlZD0iLyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0iY29udmVydGVkIiBzdEV2dDpwYXJhbWV0ZXJzPSJmcm9tIGFwcGxpY2F0aW9uL3ZuZC5hZG9iZS5waG90b3Nob3AgdG8gaW1hZ2UvcG5nIi8+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJkZXJpdmVkIiBzdEV2dDpwYXJhbWV0ZXJzPSJjb252ZXJ0ZWQgZnJvbSBhcHBsaWNhdGlvbi92bmQuYWRvYmUucGhvdG9zaG9wIHRvIGltYWdlL3BuZyIvPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0ic2F2ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6MWJkNTFiNTctMDQzZi0zYzQyLTlkMjYtNzYxYmRhMmRjOTY1IiBzdEV2dDp3aGVuPSIyMDI2LTA1LTE2VDEwOjMwOjM1KzAzOjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgMjUuMTIgKFdpbmRvd3MpIiBzdEV2dDpjaGFuZ2VkPSIvIi8+IDwvcmRmOlNlcT4gPC94bXBNTTpIaXN0b3J5PiA8eG1wTU06RGVyaXZlZEZyb20gc3RSZWY6aW5zdGFuY2VJRD0ieG1wLmlpZDo2MWU5ZDZkZC03MDkwLWMwNDItOTRlOS1jNTFkM2YyMjk3NDYiIHN0UmVmOmRvY3VtZW50SUQ9InhtcC5kaWQ6YTYwMmJiMmYtMTE3NC1iNDQ4LWEzNzItOGVjYzBiOTE5YjdhIiBzdFJlZjpvcmlnaW5hbERvY3VtZW50SUQ9InhtcC5kaWQ6YTYwMmJiMmYtMTE3NC1iNDQ4LWEzNzItOGVjYzBiOTE5YjdhIi8+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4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";
   const GOLD_SEED_PNG_BASE64 = "data:image/png;base64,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";
 
-  const clamp$2 = (n, min, max) => Math.max(min, Math.min(max, n));
+  const clamp$3 = (n, min, max) => Math.max(min, Math.min(max, n));
   function unionCameraBounds(bounds) {
     return {
       minX: Math.min(...bounds.map((b) => b.minX)),
@@ -73284,20 +73610,20 @@ ${parts.join("\n")}
   function constrainCamera(x, y, zoom, active, bounds, focus) {
     zoom = Math.max(zoom, 405 / (active.maxX - active.minX), 720 / (active.maxY - active.minY));
     const width = 405 / zoom, height = 720 / zoom;
-    x = clamp$2(x, bounds.minX, bounds.maxX - width);
-    y = clamp$2(y, bounds.minY, bounds.maxY - height);
+    x = clamp$3(x, bounds.minX, bounds.maxX - width);
+    y = clamp$3(y, bounds.minY, bounds.maxY - height);
     if (focus) {
       const minX = Math.max(bounds.minX, focus.x - (405 - 44) / zoom), maxX = Math.min(bounds.maxX - width, focus.x - 44 / zoom);
       const minY = Math.max(bounds.minY, focus.y - (720 - 50) / zoom), maxY = Math.min(bounds.maxY - height, focus.y - 100 / zoom);
-      if (minX <= maxX) x = clamp$2(x, minX, maxX);
-      if (minY <= maxY) y = clamp$2(y, minY, maxY);
+      if (minX <= maxX) x = clamp$3(x, minX, maxX);
+      if (minY <= maxY) y = clamp$3(y, minY, maxY);
     }
     return { x, y, zoom };
   }
   function followCameraPoint(x, y, zoom, point) {
     return {
-      x: clamp$2(x, point.x - (405 - 68) / zoom, point.x - 68 / zoom),
-      y: clamp$2(y, point.y - (720 - 84) / zoom, point.y - 120 / zoom)
+      x: clamp$3(x, point.x - (405 - 68) / zoom, point.x - 68 / zoom),
+      y: clamp$3(y, point.y - (720 - 84) / zoom, point.y - 120 / zoom)
     };
   }
   function dampCamera(x, y, targetX, targetY, rate, dt, zoom) {
@@ -82270,6 +82596,7 @@ ${parts.join("\n")}
           try {
             const tex = await Assets.load(fullUrl);
             if (tex) {
+              tex.source.autoGenerateMipmaps = true;
               this._textureCache.set(key, tex);
             }
           } catch (e) {
@@ -82350,7 +82677,7 @@ ${parts.join("\n")}
     /**
      * Сгибание визуала по костям скелета согласно весам в Spine (Zero-Lag mesh deformation / BUG-056)
      */
-    deformBones(spine, stateId, boneTiltRad, targetSquashY, loadMassAbove = 0, boneFlexAngles, facingLeft = false) {
+    deformBones(spine, stateId, boneTiltRad, targetSquashY, loadMassAbove = 0, boneFlexAngles, facingLeft = false, effort = 0, phase = 0) {
       const skeleton = spine.skeleton;
       const flipSign = facingLeft ? -1 : 1;
       for (const b of skeleton.bones) {
@@ -82413,6 +82740,19 @@ ${parts.join("\n")}
           if (bone) {
             bone.rotation += clampedDeltaDeg;
           }
+        }
+      }
+      if (effort > 0) {
+        const beat = Math.sin(phase) * (6 + effort * 17);
+        for (const bone of skeleton.bones) {
+          const name = bone.data.name;
+          if (/(arm|wing|hand)_L/.test(name)) bone.rotation -= beat;
+          if (/(arm|wing|hand)_R/.test(name)) bone.rotation += beat;
+        }
+        if (headBone) {
+          headBone.rotation -= flipSign * effort * 6;
+          headBone.scaleX *= 1 + 0.045 * effort;
+          headBone.scaleY *= 1 - 0.04 * effort;
         }
       }
       skeleton.updateWorldTransform();
@@ -83054,6 +83394,50 @@ ${parts.join("\n")}
     _currentState = "stand_idle";
     isPoseLocked = false;
     // ── Spine 3.8 / SpineLite (Egypt architecture / BUG-047) ──
+    standLight = 0;
+    _standOverlays = /* @__PURE__ */ new WeakMap();
+    // Share the animated geometry so the reflected light and brow follow the face.
+    _drawStandLight(spine) {
+      for (const part of spine.children) {
+        if (!(part instanceof MeshSimple) || !part.visible) continue;
+        let layer = this._standOverlays.get(part);
+        if (layer) layer.visible = this.standLight > 0;
+        if (!this.standLight) continue;
+        if (!layer) {
+          const c = document.createElement("canvas");
+          c.width = c.height = 300;
+          const ctx = c.getContext("2d");
+          ctx.drawImage(part.texture.source.resource, 0, 0, 300, 300);
+          ctx.globalCompositeOperation = "source-in";
+          const gold = ctx.createLinearGradient(0, 0, 155, 108);
+          gold.addColorStop(0, "rgba(255,215,95,.83)");
+          gold.addColorStop(0.63, "rgba(255,134,30,.38)");
+          gold.addColorStop(1, "rgba(255,117,16,0)");
+          ctx.fillStyle = gold;
+          ctx.fillRect(0, 0, 300, 300);
+          const brows = {
+            stand_idle: [119, 12, 149, 20, 147, 24, 122, 17],
+            walk: [119, 12, 149, 20, 147, 24, 122, 17],
+            flight_flapping: [139, 10, 160, 17, 159, 22, 141, 16],
+            flight_glide_45: [184, 16, 206, 25, 204, 31, 185, 23],
+            flight_tucked_45: [194, 14, 222, 23, 220, 28, 196, 20]
+          };
+          const points = brows[this._displayPose];
+          if (points) {
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = "#211f32";
+            ctx.beginPath();
+            for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]);
+            ctx.fill();
+          }
+          layer = new Mesh({ geometry: part.geometry, texture: Texture.from(c) });
+          layer.zIndex = part.zIndex + 1;
+          spine.addChild(layer);
+          this._standOverlays.set(part, layer);
+        }
+        layer.alpha = this.standLight;
+      }
+    }
     _spineContainer;
     _spines = /* @__PURE__ */ new Map();
     _activeSpine = null;
@@ -83464,6 +83848,8 @@ ${parts.join("\n")}
       if (profile.distTop - snap.distTop > 22) return true;
       return false;
     }
+    pushEffort = 0;
+    _pushPhase = 0;
     _blinkTimer = 3;
     _isAutonomousEscaping = false;
     _escapeTimer = 0;
@@ -83927,8 +84313,11 @@ ${parts.join("\n")}
           targetSquashY,
           profile.loadMassAbove,
           this._boneFlexAngles,
-          this._facingLeft
+          this._facingLeft,
+          this.pushEffort,
+          this._pushPhase
         );
+        this._drawStandLight(this._activeSpine);
       } else {
         this._updateSkinnedMesh(profile, targetSquashX, targetSquashY);
       }
@@ -84880,7 +85269,7 @@ ${parts.join("\n")}
             (m) => m.bodyA === this.body && m.bodyB === b && m.points.some((p) => p.normal.y < -0.35) || m.bodyB === this.body && m.bodyA === b && m.points.some((p) => p.normal.y > 0.35)
           );
           const isRestingDirectlyOnCaesar = hasDirectContactWithCaesar && b.position.y < cy && (b.aabb.minX < this.body.aabb.maxX && b.aabb.maxX > this.body.aabb.minX);
-          if (isRestingDirectlyOnCaesar && !b.isStatic) {
+          if (isRestingDirectlyOnCaesar && !b.isStatic && !b.weatherLocked) {
             this.loadContacts.push(b);
             loadMassAbove += b.mass + (b.overburdenMass || 0);
           }
@@ -85004,7 +85393,8 @@ ${parts.join("\n")}
       };
     }
     // ── Главный цикл обновления ──────────────────────────────────
-    update(dtMs, world, requireBlockedSides = false) {
+    update(dtMs, world, requireBlockedSides = false, mobility = 1) {
+      if (!mobility) this._isCrawling = false;
       if (this.isDead) {
         this.body.velocity.set(0, 0);
         return;
@@ -85267,6 +85657,7 @@ ${parts.join("\n")}
             const runFactor = Math.min(1, (dist - 15) / 25);
             desiredSpeed = desiredSpeed * (1 - runFactor) + maxSpeed * runFactor;
           }
+          desiredSpeed *= mobility;
           let targetVx = 0;
           let targetVy = 0;
           if (isStrictlyDownIntoFloor) {
@@ -85281,8 +85672,8 @@ ${parts.join("\n")}
             this.body.frictionStatic = 0;
             if (isSwimmingInSeeds) {
               const mom = Math.max(0, Math.min(1, this.dolphinMomentum));
-              const maxSwimVx = 135 + mom * 225;
-              targetVx = Math.max(-maxSwimVx, Math.min(maxSwimVx, nx * desiredSpeed * (0.42 + mom * 0.58)));
+              const maxSwimVx = 260 + mom * 150;
+              targetVx = Math.max(-maxSwimVx, Math.min(maxSwimVx, nx * desiredSpeed * (0.78 + mom * 0.22)));
               targetVy = ny * desiredSpeed;
             } else {
               if (isTangentialMove) {
@@ -85340,10 +85731,10 @@ ${parts.join("\n")}
           }
           if (isSwimmingInSeeds) {
             const mom = Math.max(0, Math.min(1, this.dolphinMomentum));
-            const accelX = 0.08 + mom * 0.07;
+            const accelX = 0.22 + mom * 0.08;
             const accelY = 0.34;
             const sameDirFasterX = targetVx * this.body.velocity.x > 0 && Math.abs(this.body.velocity.x) > Math.abs(targetVx);
-            this.body.velocity.x += (targetVx - this.body.velocity.x) * (sameDirFasterX ? 0.025 : accelX);
+            this.body.velocity.x += (targetVx - this.body.velocity.x) * (sameDirFasterX ? 0.04 : accelX);
             this.body.velocity.y += (targetVy - this.body.velocity.y) * accelY;
           } else {
             this.body.velocity.x += (targetVx - this.body.velocity.x) * accelRate;
@@ -85385,7 +85776,7 @@ ${parts.join("\n")}
         const dy = this._targetPos.y - this.y;
         const dist = Math.hypot(dx, dy);
         if (dist > 4 && this._crawlTimer < 550) {
-          const speed = Math.min(3.8, Math.max(1.2, dist * 0.15));
+          const speed = mobility * Math.min(3.8, Math.max(1.2, dist * 0.15));
           this.body.velocity.set(dx / dist * speed, dy / dist * speed);
         } else {
           this._isCrawling = false;
@@ -85446,15 +85837,7 @@ ${parts.join("\n")}
       const isOnSupportOrFloor = this.body.isSupported || profile.contactBottom > 0 || isGrounded || hasRealSupport;
       if (this.isPoseLocked) {
         this._facingLeft = false;
-      } else if (isCurrentlySqueezedState && !this._isDraggedByPlayer) ; else if (this.swimMode === "swimming" || this.swimMode === "backstroke") {
-        if (this._isDraggedByPlayer) {
-          if (this._dragTarget.x < this.x - 24) {
-            this._facingLeft = true;
-          } else if (this._dragTarget.x > this.x + 24) {
-            this._facingLeft = false;
-          }
-        }
-      } else if (this._isDraggedByPlayer) {
+      } else if (isCurrentlySqueezedState && !this._isDraggedByPlayer) ; else if (this.swimMode === "swimming" || this.swimMode === "backstroke") ; else if (this._isDraggedByPlayer) {
         if (!pressingStone && !isBuried && this._dragTarget.x < this.x - 10) {
           this._facingLeft = true;
         } else if (!pressingStone && !isBuried && this._dragTarget.x > this.x + 10) {
@@ -86124,6 +86507,10 @@ ${parts.join("\n")}
         this.body.setAngle(this.view.rotation);
       }
       this.view.position.set(this.body.position.x, this.body.position.y);
+      if (this.pushEffort > 0) {
+        this._pushPhase += dtMs * 1e-3 * (17 + this.pushEffort * 24);
+        if (this.pushEffort > 0.85 && this.pushEffort < 0.88 && this._blinkTimer > 0.5) this._blinkTimer = 0;
+      } else this._pushPhase = 0;
       this._blinkTimer -= dtMs * 1e-3;
       if (this._blinkTimer <= 0) {
         this._blinkTimer = 2.5 + Math.random() * 2.5;
@@ -90054,6 +90441,14 @@ ${parts.join("\n")}
         }
       }
     }
+    playCeilingFall(strong) {
+      if (!this.canPlay()) return;
+      const gain = strong ? 1 : 0.8;
+      void this.playOne("beam_rattle_loop.wav", 0.36 * gain, 0.85, 0.94, "HEAVY", 0.4);
+      void this.playOne("sand_trickle_loop.wav", 0.25 * gain, 1, 1.14, "SUB", 0.48);
+      void this.playOne("pebble_plaster.wav", 0.22 * gain, 0.96, 0.95, "SUB", 0.42);
+      this.playSub(60, 0.34, 0.14 * gain);
+    }
     playPlatePress() {
       if (!this.canPlay()) return;
       void this.playOne("plate_press.wav", 0.64, 0.96, 0.78, "HEAVY", 0.28);
@@ -92427,7 +92822,22 @@ ${parts.join("\n")}
         void this.playOne("doors/door_close_slam.wav", 0.28, 1.24, 0.32, "WHEEL_ICE_LOCK", 0.14, 140);
       });
     }
-    /** Хрусткий ледяной клик при нажатии на замороженную кнопку сброса. */
+    playDischarge(ground) {
+      if (!this.canPlay()) return;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      const t = ctx.currentTime, duration = ground ? 0.29 : 0.13;
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(ground ? 1650 : 930, t);
+      osc.frequency.exponentialRampToValueAtTime(ground ? 85 : 190, t + duration);
+      gain.gain.setValueAtTime(0.035, t);
+      gain.gain.exponentialRampToValueAtTime(1e-4, t + duration);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + duration);
+      if (ground) void this.playOne("merge/crystal_chime.wav", 0.32, 1.38, 0.7, "GROUND", 0.16, 280);
+    }
     playIceBlocked() {
       if (!this.canPlay()) return;
       const now = performance.now();
@@ -93397,8 +93807,9 @@ ${parts.join("\n")}
     return { w: baseDim, h: baseDim };
   }
   function captureMergeSnapshot(item) {
-    const tex = resolveItemTexture(item);
-    const { w, h } = resolveItemVisualSize(item, tex);
+    const roll = item.paperSprite;
+    const tex = roll?.texture ?? resolveItemTexture(item);
+    const { w, h } = roll ? { w: roll.width, h: roll.height } : resolveItemVisualSize(item, tex);
     return {
       type: item.type,
       x: item.body.position.x,
@@ -94711,6 +95122,10 @@ ${parts.join("\n")}
     /** Called after the ordinary merge has been committed by the player or a domino. */
     mergePair(a, b, type, x, y) {
       if (a.cupLocked || b.cupLocked) return;
+      if (a.isPaper || b.isPaper) {
+        if (a.isPaper && b.isPaper) this._onMerge(a, b, -1, a.x, a.y, false);
+        return;
+      }
       const chamber = this.hooks?.chamber();
       const vx = a.body.position.x - b.body.position.x;
       const vy = a.body.position.y - b.body.position.y;
@@ -95196,8 +95611,12 @@ ${parts.join("\n")}
             active.push(cascade);
             continue;
           }
-          oddItem.merging = true;
           cascade.members = cascade.members.filter((item) => item !== oddItem);
+          if (this.hooks.preserveRemainder?.(oddItem, cascade.outputs)) {
+            active.push(cascade);
+            continue;
+          }
+          oddItem.merging = true;
           cascade.chainCount++;
           cascade.lastX = oddItem.x;
           cascade.lastY = oddItem.y;
@@ -95238,7 +95657,7 @@ ${parts.join("\n")}
           clearAllChainGlows(cascade);
           if (cascade.pendingBonus > 0 || cascade.chainCount >= 2) {
             if (this.hooks?.onCascadeFinish) {
-              this.hooks.onCascadeFinish(cascade.chainCount, cascade.pendingBonus, cascade.lastX, cascade.lastY, cascade.sourceType, cascade.mode);
+              this.hooks.onCascadeFinish(cascade.chainCount, cascade.pendingBonus, cascade.lastX, cascade.lastY, cascade.sourceType, cascade.mode, cascade.initialSize);
             } else if (cascade.pendingBonus > 0) {
               this.hooks?.reward(cascade.pendingBonus, cascade.lastX, cascade.lastY);
             }
@@ -95255,6 +95674,7 @@ ${parts.join("\n")}
     _onMerge;
     _world;
     // Активные пары притягивающихся предметов для визуала стрелок
+    extracting = false;
     activeMagneticPairs = [];
     // Cooldown: пары в процессе слияния
     _merging = /* @__PURE__ */ new Set();
@@ -95292,7 +95712,7 @@ ${parts.join("\n")}
      */
     updateMagnetism(grabbedItem, pointerX, pointerY, dtSeconds = 0.016) {
       this.activeMagneticPairs = [];
-      if (grabbedItem?.cupLocked || grabbedItem?.isSpecialArtifact) {
+      if (this.extracting || grabbedItem?.cupLocked || grabbedItem?.isSpecialArtifact && !grabbedItem.isPaper) {
         this._lastBestTarget = null;
         this._lastGrabbedItem = null;
         this._dwellPairKey = null;
@@ -95301,11 +95721,11 @@ ${parts.join("\n")}
       }
       if (!grabbedItem || grabbedItem.type === ItemType.SEED) {
         if (this._lastBestTarget && this._lastBestTarget.body) {
-          this._lastBestTarget.body.gravityScale = 1;
+          this._lastBestTarget.body.gravityScale = this._lastBestTarget.runWeightless ? 0 : 1;
           this._lastBestTarget.body.wake();
         }
         if (this._lastGrabbedItem && this._lastGrabbedItem.body) {
-          this._lastGrabbedItem.body.gravityScale = 1;
+          this._lastGrabbedItem.body.gravityScale = this._lastGrabbedItem.runWeightless ? 0 : 1;
           this._lastGrabbedItem.body.wake();
         }
         if (this._lastBestTarget && this._lastGrabbedItem && this._dwellPairKey && this._dwellTimer >= 0.1) {
@@ -95371,7 +95791,7 @@ ${parts.join("\n")}
       let bestTarget = null;
       let bestDist = Infinity;
       for (const item of this._items) {
-        if (item.cupLocked || item === grabbedItem || item.isSpecialArtifact || item.body.isStatic || item.mergeKey !== grabbedItem.mergeKey || item.merging) continue;
+        if (item.cupLocked || item === grabbedItem || item.isSpecialArtifact && !item.isPaper || item.body.isStatic || item.mergeKey !== grabbedItem.mergeKey || item.merging) continue;
         if (!this._world.hasLineOfSight(grabbedItem.body.position, item.body.position)) {
           item.setMergeReady(false);
           continue;
@@ -95487,7 +95907,7 @@ ${parts.join("\n")}
             const pullDist = Math.hypot(pullVectorX, pullVectorY);
             const pullDot = pullVectorX * ux + pullVectorY * uy;
             const cosAngle = pullDist > 1e-4 ? pullDot / pullDist : 0;
-            if (cosAngle > 0.55 && pullDist > 25) {
+            if (!bestTarget.body.weatherLocked && cosAngle > 0.55 && pullDist > 25) {
               this._farMergeTimer += dtSeconds;
               if (this._farMergeTimer >= 1.1) {
                 if (this.onEnergyCheck() > 60) {
@@ -95509,11 +95929,11 @@ ${parts.join("\n")}
             this._farMergeTimer = 0;
           }
           if (this._lastBestTarget && this._lastBestTarget.body) {
-            this._lastBestTarget.body.gravityScale = 1;
+            this._lastBestTarget.body.gravityScale = this._lastBestTarget.runWeightless ? 0 : 1;
             this._lastBestTarget.body.wake();
           }
           if (this._lastGrabbedItem && this._lastGrabbedItem.body) {
-            this._lastGrabbedItem.body.gravityScale = 1;
+            this._lastGrabbedItem.body.gravityScale = this._lastGrabbedItem.runWeightless ? 0 : 1;
             this._lastGrabbedItem.body.wake();
           }
           if (this._dwellPairKey) {
@@ -95525,7 +95945,7 @@ ${parts.join("\n")}
             }
           }
         }
-        if (!isTouching && dist > boundRadius * 1.8) {
+        if (!bestTarget.body.weatherLocked && !isTouching && dist > boundRadius * 1.8) {
           const pull = 0.35 * Math.max(0, 1 - dist / TOUCH_DISTANCE);
           bestTarget.body.position.x -= ux * pull;
           bestTarget.body.position.y -= uy * (pull * 0.2);
@@ -96973,7 +97393,7 @@ ${parts.join("\n")}
   const pixels = 0.575;
   const { sin, cos, abs } = Math;
   const mix$1 = (x, y, t) => x + (y - x) * t;
-  const clamp$1 = (t, a = 0, b = 1) => Math.min(b, Math.max(a, t));
+  const clamp$2 = (t, a = 0, b = 1) => Math.min(b, Math.max(a, t));
   const sm = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
   function rot([x, y], a) {
     return [x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)];
@@ -97027,9 +97447,84 @@ ${parts.join("\n")}
       indices: new Uint32Array(indices)
     });
   }
+  class CupFire {
+    glow;
+    flames = new Graphics();
+    rim = new Graphics();
+    echoes;
+    constructor(root, bowl) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 128;
+      const ctx = c.getContext("2d");
+      const light = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      light.addColorStop(0, "#ffec82");
+      light.addColorStop(0.4, "#ff9516cc");
+      light.addColorStop(1, "#ff560000");
+      ctx.fillStyle = light;
+      ctx.fillRect(0, 0, 128, 128);
+      this.glow = new Sprite(Texture.from(c));
+      this.glow.anchor.set(0.5);
+      this.glow.blendMode = "add";
+      root.addChildAt(this.glow, 0);
+      this.echoes = [16734481, 16759848].map((tint) => {
+        const echo = new Mesh({ geometry: bowl.geometry, texture: bowl.texture });
+        echo.scale.copyFrom(bowl.scale);
+        echo.tint = tint;
+        echo.blendMode = "add";
+        root.addChildAt(echo, 1);
+        return echo;
+      });
+      root.addChildAt(this.flames, root.getChildIndex(bowl));
+      root.addChildAt(this.rim, root.getChildIndex(bowl) + 1);
+      this.rim.blendMode = "add";
+    }
+    draw(t, h, rank, frames, cycles, open, heavy) {
+      const strength = 0.55 + 0.15 * rank;
+      const burn = sm((h - 0.22) / 0.78);
+      const trail = open ? sm((h - 0.68) / 0.32) * strength : 0;
+      this.echoes.forEach((echo, i) => {
+        echo.visible = trail > 0;
+        if (!trail) return;
+        echo.texture = frames[frame(cycles + 1 - (2 - i) * 0.09, true, heavy)];
+        echo.alpha = trail * (0.42 + 0.22 * i);
+      });
+      this.glow.visible = this.rim.visible = h > 0;
+      this.flames.visible = burn > 0;
+      if (!h) return;
+      const pulse = 0.94 + 0.04 * sin(t * 16) + 0.02 * sin(t * 25);
+      this.glow.alpha = 0.72 * h * strength * pulse;
+      this.glow.scale.set((1.95 + 1.35 * h * strength) * pulse);
+      this.glow.y = -38;
+      this.rim.clear().ellipse(0, -50, 64, 12).fill(16751385).ellipse(0, -53, 51, 6).fill(16773009);
+      this.rim.alpha = h * strength * pulse;
+      if (!burn) return;
+      const g = this.flames.clear();
+      g.alpha = burn;
+      for (let i = -2; i <= 2; i++) {
+        const x = 31 * i, w = 39 - 4 * abs(i);
+        const a = t * 9 + i * 2.7, dx = sin(a) * 18;
+        const height = (36 + burn * (95 + rank * 28)) * (1 - 0.14 * abs(i)) * (0.86 + 0.14 * sin(a * 1.27));
+        for (const core of [false, true]) {
+          const r = w * (core ? 0.54 : 1), y = -40 - height * (core ? 0.68 : 1);
+          g.moveTo(x - r, -28).bezierCurveTo(x - r + dx, -75, x - 18 - dx, y + 34, x + dx, y).bezierCurveTo(x + 4 - dx, y + 38, x + r + dx, -67, x + r, -28).closePath().fill(core ? 16769643 : 16738582);
+        }
+      }
+      for (let i = 0; i < 3 + rank * 3; i++) {
+        const u = (t * (1.2 + 0.22 * (i % 4)) + i * 0.618) % 1;
+        const x = sin(i * 7.7) * (68 + u * 52) + sin(t * 8 + i) * 10, y = -50 - u * (125 + rank * 43);
+        const r = (4 + i % 5) * sin(u * Math.PI);
+        g.poly([x - r, y, x + 2, y - 2.7 * r, x + r, y, x, y + 1.6 * r]).fill(i % 2 ? 16757286 : 16773283);
+      }
+    }
+  }
   class ChaliceArt {
     heatTint = 16777215;
-    set heat(value) {
+    fire;
+    heat = 0;
+    standRank = 0;
+    setHeat(value, rank) {
+      this.heat = rank ? value : 0;
+      this.standRank = rank;
       this.heatTint = 16711680 | Math.round(255 - value * 218) << 8 | Math.round(255 - value * 215);
     }
     art;
@@ -97079,8 +97574,8 @@ ${parts.join("\n")}
     // Integrate speed rather than scaling the absolute clock, so a change of load never skips a stroke.
     advanceWings(dt, tension, straining = false) {
       this.whiteWings = straining;
-      this.wingEffort = straining ? clamp$1(tension) : 0;
-      const hz = straining ? mix$1(4.5, peakHz, this.wingEffort) : mix$1(baseHz, 4.5, clamp$1(tension));
+      this.wingEffort = straining ? clamp$2(tension) : 0;
+      const hz = straining ? mix$1(4.5, peakHz, this.wingEffort) : mix$1(baseHz, 4.5, clamp$2(tension));
       this.wingCycles = (this.wingCycles + dt * hz) % 1;
     }
     // The atlas combines the cup and wings. Keep the centre and rank fixed.
@@ -97110,7 +97605,7 @@ ${parts.join("\n")}
       g.save().setFillStyle({ color: 16777215, alpha: 1 }).scaleTransform(scale, scale);
       g.texture(art.bases[0], 16777215, -73, 40, 146, 131 * 0.78);
       if (flex > 0) {
-        const phase = clamp$1((time - 0.35) / 1.71);
+        const phase = clamp$2((time - 0.35) / 1.71);
         const index = Math.round(phase * (art.flexFrames.length - 1));
         g.texture(art.flexFrames[index], this.heatTint, -256, -210, 512, 320);
       } else {
@@ -97123,6 +97618,16 @@ ${parts.join("\n")}
       const art = this.art;
       if (!art) return;
       this.bowl.tint = this.heatTint;
+      if (this.heat && !this.fire) this.fire = new CupFire(this.root, this.bowl);
+      this.fire?.draw(
+        time,
+        this.heat,
+        this.standRank,
+        art.frames,
+        this.wingCycles,
+        active || !!grip,
+        !!grip && (grip.heavy || this.whiteWings)
+      );
       if (grip) {
         if (!this.last || this.released >= 0 || this.last.body !== grip.body) this.start = time;
         this.last = grip;
@@ -97185,7 +97690,7 @@ ${parts.join("\n")}
       const vertices = this.hand.vertices;
       const project = (x, y) => {
         const [u, v] = curl(x, y, closed, wide);
-        const shaft = clamp$1((v - 251) / 105);
+        const shaft = clamp$2((v - 251) / 105);
         const sx = mix$1(mix$1(0.113, neck, sm((v - 190) / 76)), footSize, sm((v - 375) / 80));
         const end = Math.max(24, wristY - 99 * footSize);
         const Y = v < 251 ? v * 0.1 - 6 : v < 356 ? mix$1(19.1, end, shaft) : v < 455 ? mix$1(end, wristY, (v - 356) / 99) : wristY + (v - 455) * footSize;
@@ -97285,6 +97790,7 @@ ${parts.join("\n")}
   class DragTetherSystem {
     cupRank = 0;
     cupHeat = 0;
+    standRank = 0;
     art;
     heavyLoad = false;
     cupThread = new CupThread();
@@ -97315,6 +97821,8 @@ ${parts.join("\n")}
     _accumulatedOrbitAngle = 0;
     _lastOrbitAngle = null;
     _orbitCooldown = 0;
+    _carryVx = 0;
+    _carryVy = 0;
     _pointerPos = { x: 0, y: 0 };
     _prevPointerPos = { x: 0, y: 0 };
     _pointerVel = { x: 0, y: 0 };
@@ -97332,6 +97840,15 @@ ${parts.join("\n")}
     _smoothedTension = 0;
     _currentColor = 3335775;
     // изначально зеленый
+    pullingPile = false;
+    get icePull() {
+      if (!this._isActive || !this._anchor?.body?.weatherLocked) return null;
+      const grip = this._anchor.getWorldPos();
+      return { x: this._pointerPos.x - grip.x, y: this._pointerPos.y - grip.y };
+    }
+    get strainSeconds() {
+      return this._strainTimer;
+    }
     _strainTimer = 0;
     _strainShakePhase = 0;
     _currentMaxStrainTime = 2.5;
@@ -97620,6 +98137,7 @@ ${parts.join("\n")}
         this._chaliceState = "idle";
       }
       this._pointerPos = { x: pointerWorld.x, y: pointerWorld.y };
+      this._carryVx = this._carryVy = 0;
       this._prevPointerPos = { x: pointerWorld.x, y: pointerWorld.y };
       this._pointerVel = { x: 0, y: 0 };
       this._filteredPointerAccelX = 0;
@@ -97963,8 +98481,9 @@ ${parts.join("\n")}
       const bird = this._cachedCaesarPos;
       const draggingCup = this.view.visible && this._isActive && this._anchor && !this._anchor.isCharacter;
       this.atLeashLimit = false;
+      const extraTravel = draggingCup && this.canRipOutAtMaxStrain && this._isSuperStrengthActive ? 195 : 0;
       if (draggingCup) {
-        const target = leashTarget(bird.x, bird.y - 14, this.aim.x, this.aim.y, this.cupRank);
+        const target = leashTarget(bird.x, bird.y - 14, this.aim.x, this.aim.y, this.cupRank, extraTravel);
         this._pointerPos.x = target.x;
         this._pointerPos.y = target.y;
         this.atLeashLimit = target.effort > 0;
@@ -98158,10 +98677,13 @@ ${parts.join("\n")}
         const isImpossiblePhysics = this._isSuperStrengthActive ? false : (isSlowOrBlocked && (isPhysicsStrained || isTrapped) || requiresSuperStrength) && pullDist > 20 || isHeavyLifting && isSlowOrBlocked && pullDist > (weightTier >= WeightTier.TIER_5_FLOOR_ONLY ? 22 : 32) || pullDist > maxStretch && isSlowOrBlocked;
         const isExtremePull = !this._isSuperStrengthActive && isSlowOrBlocked && (pullDist > maxStretch * 1.5 || pullDist > 140);
         let targetTension = 0;
-        const blockedGrip = !isCharacter && !this._isSuperStrengthActive && (pushingCupLimit || isSlowOrBlocked && pullDist > 20 && (isTrapped || isPhysicsStrained));
+        const blockedGrip = !isCharacter && !this._isSuperStrengthActive && (this.pullingPile && pullDist > 20 || pushingCupLimit || isSlowOrBlocked && pullDist > 20 && (isTrapped || isPhysicsStrained));
         if (blockedGrip) maxStrainTime = DragTetherSystem.UNIFIED_STRAIN_TIME;
         this._currentMaxStrainTime = maxStrainTime;
-        if (slidingAmphoraStack && !blockedGrip) {
+        if (b?.weatherLocked) {
+          targetTension = Math.min(1, pullDist / 50);
+          this._strainTimer = 0;
+        } else if (slidingAmphoraStack && !blockedGrip) {
           targetTension = Math.min(0.82, pullDist / 90);
           this._strainTimer = 0;
         } else if (this._isSuperStrengthActive) {
@@ -98261,9 +98783,25 @@ ${parts.join("\n")}
           if (this._isSuperStrengthActive) {
             flySpeed *= 0.65;
           }
-          const flyRate = Math.min(1, dtSeconds * flySpeed);
-          this._chaliceX += (targetBirdX + jitterX - this._chaliceX) * flyRate;
-          this._chaliceY += (targetBirdY + jitterY - this._chaliceY) * flyRate;
+          const relic = this._anchor.body?.userRef?.customRelicKind;
+          const load = relic === "gold_magnet" ? 1 : relic === "seed_magnet" ? 2 / 3 : relic === "ice_freeze" ? 1 / 3 : 0;
+          if (load) {
+            const omega = (56 - 21 * load) * (this._isSuperStrengthActive ? 0.8 : 1);
+            const dt = Math.min(0.05, Math.max(0, dtSeconds));
+            const decay = Math.exp(-0.8 * omega * dt);
+            const c = Math.cos(0.6 * omega * dt);
+            const k = Math.sin(0.6 * omega * dt) / (0.6 * omega);
+            const tx = targetBirdX + jitterX, ty = targetBirdY + jitterY + 3 * load;
+            const dx = this._chaliceX - tx, dy = this._chaliceY - ty;
+            this._chaliceX = tx + decay * (dx * c + (this._carryVx + 0.8 * omega * dx) * k);
+            this._chaliceY = ty + decay * (dy * c + (this._carryVy + 0.8 * omega * dy) * k);
+            this._carryVx = decay * (this._carryVx * (c - 0.8 * omega * k) - omega * omega * dx * k);
+            this._carryVy = decay * (this._carryVy * (c - 0.8 * omega * k) - omega * omega * dy * k);
+          } else {
+            const flyRate = Math.min(1, dtSeconds * flySpeed);
+            this._chaliceX += (targetBirdX + jitterX - this._chaliceX) * flyRate;
+            this._chaliceY += (targetBirdY + jitterY - this._chaliceY) * flyRate;
+          }
           const toTargetDx = anchorPos.x - this._chaliceX;
           const toTargetDy = anchorPos.y - this._chaliceY;
           let targetA = Math.atan2(toTargetDy, toTargetDx) - Math.PI / 2;
@@ -98398,7 +98936,7 @@ ${parts.join("\n")}
         }
       }
       if (this.view.visible && this._chaliceState === "idle") {
-        const limit = leashTarget(bird.x, bird.y - 14, this._chaliceX, this._chaliceY, this.cupRank);
+        const limit = leashTarget(bird.x, bird.y - 14, this._chaliceX, this._chaliceY, this.cupRank, extraTravel);
         this._chaliceX = limit.x;
         this._chaliceY = limit.y;
         if (this.atLeashLimit) this._wingFlapPhase += dtSeconds * 14;
@@ -98553,7 +99091,7 @@ ${parts.join("\n")}
         });
       }
       if (this.art.ready) {
-        this.art.heat = this.cupHeat;
+        this.art.setHeat(this.cupHeat, this.standRank);
         if (perch) {
           this.art.perched(g, perch.time, perch.wingsOpen > 0.01, this.cupRank, perch.flex);
           return;
@@ -116962,8 +117500,8 @@ ${parts.join("\n")}
       if (this.count > 0) this.count--;
     }
   }
-  function wheelDragDistance(distance, kind) {
-    return Math.min(distance, 28) * (kind === "mars_shield" ? 0.25 : 1);
+  function wheelDragDistance(distance, isSpecialArtifact) {
+    return isSpecialArtifact ? 0 : Math.min(distance, 28);
   }
 
   function cupPower(spentSeeds) {
@@ -118347,6 +118885,7 @@ Loot in chamber: ${this.roomTreasureCount}${this.pauseSeconds > 0 ? "\nClepsydra
     }
   }
 
+  const WEIGHTLESS_RADIUS = 96;
   const profiles = {
     seed_cache: { kind: "seed", colors: [16768885, 9231223], gravity: 360, speed: 150 },
     explosion: { kind: "fire", colors: [16730647, 16753967, 16770721], gravity: 100, speed: 260 },
@@ -118405,6 +118944,33 @@ Loot in chamber: ${this.roomTreasureCount}${this.pauseSeconds > 0 ? "\nClepsydra
       }
       if (this.particles.length > 500) this.particles.splice(0, this.particles.length - 500);
     }
+    drawWeightless(g, item) {
+      const { aabb, id } = item.body;
+      const x = (aabb.minX + aabb.maxX) / 2, y = (aabb.minY + aabb.maxY) / 2;
+      const rx = (aabb.maxX - aabb.minX) / 2, ry = (aabb.maxY - aabb.minY) / 2;
+      const phase = id * 2.4, pulse = Math.sin(this.time * 3 + phase);
+      for (let i = 0; i < 4; i++) {
+        const pad = 3 + i * 4 + pulse * 1.5;
+        g.ellipse(x, y, rx + pad, ry + pad).fill({ color: i < 2 ? 9764845 : 12497151, alpha: 0.038 + pulse * 8e-3 });
+      }
+      for (let i = 0; i < 2; i++) {
+        const t = (this.time * 0.56 + phase + i * 0.5) % 1;
+        const side = i ? 1 : -1, sway = Math.sin(t * 5 + phase);
+        const px = x + side * (0.72 * rx + 4) + sway * 5;
+        const py = y + ry * 0.35 - t * (ry * 1.35 + 22);
+        const alpha = Math.sin(Math.PI * t) * 0.68;
+        const angle = side * 0.52 + sway * 0.48, c = Math.cos(angle), s = Math.sin(angle);
+        const vane = [0, -9, 3, -4, 3, 0, 1, 2, 2.6, 1.5, 2, 4, 0, 6, -2.7, 3, -3, -2];
+        for (let j = 0; j < vane.length; j += 2) {
+          const u = vane[j], v = vane[j + 1];
+          vane[j] = px + u * c - v * s;
+          vane[j + 1] = py + u * s + v * c;
+        }
+        g.poly(vane).fill({ color: i ? 14471679 : 12255220, alpha });
+        g.moveTo(px - 9 * s, py + 9 * c).lineTo(px + 6 * s, py - 6 * c).stroke({ width: 0.9, color: 16777215, alpha });
+        g.circle(px - side * 7, py + 8, 1.4).fill({ color: 15138815, alpha });
+      }
+    }
     clearEmitter() {
       this.ambient.clear();
     }
@@ -118412,6 +118978,9 @@ Loot in chamber: ${this.roomTreasureCount}${this.pauseSeconds > 0 ? "\nClepsydra
       dt = Math.max(0, Math.min(0.05, dt));
       this.time += dt;
       const g = this.ambient.clear();
+      for (const item of ch.items) {
+        if (item.runWeightless && !item.merging) this.drawWeightless(g, item);
+      }
       for (const item of dragged && ch.items.has(dragged) ? [dragged] : []) {
         if (!item.specialKind || item.merging) continue;
         const color = profiles[item.specialKind].colors[0], x = item.x, y = item.y;
@@ -118472,7 +119041,7 @@ Loot in chamber: ${this.roomTreasureCount}${this.pauseSeconds > 0 ? "\nClepsydra
           }
           b.poly(points).stroke({ color: r.color, width: 3 * (1 - t), alpha: 1 - t });
         } else if (r.kind === "weightless") {
-          b.ellipse(r.x, r.y - 35 * t, radius, Math.max(2, radius * 0.35)).stroke({ color: r.color, width: 2, alpha: 1 - t });
+          b.circle(r.x, r.y, WEIGHTLESS_RADIUS * (1 - (1 - t) ** 3)).stroke({ color: r.color, width: 2, alpha: 1 - t });
         } else b.circle(r.x, r.y, radius).stroke({ color: r.color, width: 3 * (1 - t), alpha: 1 - t });
       }
       this.rings = this.rings.filter((r) => r.life > 0);
@@ -118847,7 +119416,7 @@ Loot in chamber: ${this.roomTreasureCount}${this.pauseSeconds > 0 ? "\nClepsydra
     shields = new MarsShields();
     shieldFlashing = false;
     get catAge() {
-      return this.shieldBreakout?.cat ? this.shieldBreakout.elapsed : -1;
+      return this.shieldBreakout?.cat && !this.shieldBreakout.landing ? this.shieldBreakout.elapsed : -1;
     }
     shieldBreakout = null;
     shieldFx = new Graphics();
@@ -118987,13 +119556,14 @@ Loot in chamber: ${this.roomTreasureCount}${this.pauseSeconds > 0 ? "\nClepsydra
     }
     onItemDragStart(item) {
       this.specialDrag = null;
-      if (!item.specialKind) return;
+      if (!item.specialKind || this.s._cauldronMode?.hasMagicDestination(item)) return;
       const initialContacts = /* @__PURE__ */ new Set(), a = item.body.aabb;
       for (const body of this.s._world.bodies) {
         const b = body.aabb;
         if (body !== item.body && a.maxX >= b.minX - 3 && a.minX <= b.maxX + 3 && a.maxY >= b.minY - 3 && a.minY <= b.maxY + 3) initialContacts.add(body);
       }
-      this.specialDrag = { item, x: item.x, y: item.y, pointerTravel: 0, armed: false, initialContacts, history: [], pointerIdle: 0, pointerDX: 0, pointerDY: 0 };
+      const start = this.dragPointer ? this.s._worldContainer.toLocal(this.dragPointer) : item;
+      this.specialDrag = { item, startX: start.x, startY: start.y, x: item.x, y: item.y, pointerTravel: 0, armed: false, initialContacts, history: [], pointerIdle: 0, pointerDX: 0, pointerDY: 0 };
     }
     onPointerMove(x, y) {
       if (this.dragPointer && this.s._dragging && !this.inTreasury) {
@@ -119288,7 +119858,7 @@ ${message}`;
           this.magic.burst("erase_copies", item.x, item.y);
           s._removeItem(item);
         });
-        this.magic.update(dt, ch, s._dragging);
+        this.magic.update(dt, ch, s._cauldronMode?.isActive ? null : s._dragging);
         this.updateDomino(ch);
         this.magicPause = Math.max(0, this.magicPause - dt);
         this.lessonShutters.get(ch)?.update(dt, this.magicPause > 0, (seed) => s._removeItem(seed));
@@ -119460,6 +120030,10 @@ ${message}`;
         this.magic.setAimTarget(null);
         return;
       }
+      if (s._cauldronMode?.isActive) {
+        this.magic.setAimTarget(null);
+        return;
+      }
       if (this.specialCooldown > 0) {
         this.magic.setAimTarget(null);
         return;
@@ -119589,6 +120163,25 @@ ${message}`;
       const s = this.s, item = s._dragging, drag = this.specialDrag;
       this.magic.setAimTarget(null);
       if (!item?.specialKind || item.specialKind === "seed_cache" || !drag || drag.item !== item || this.specialCooldown > 0 || this.dead || this.inTreasury) return;
+      if (s._cauldronMode?.isActive) {
+        if (s._cauldronMode.isPaused || s._cauldronMode.hasMagicDestination(item)) return;
+        const point2 = s._worldContainer.toLocal({ x: globalX, y: globalY });
+        if (Math.hypot(point2.x - drag.startX, point2.y - drag.startY) <= 14) return;
+        let best;
+        let score = Infinity;
+        for (const other of s._currentChamber.items) {
+          if (other === item || other.isSpecialArtifact || other.body.isStatic || other.merging || !isSpecialItemTarget(other.type)) continue;
+          const gap = this.aabbDistToPoint(other.body.aabb, point2.x, point2.y);
+          if (gap > 8) continue;
+          const distance = gap * 4 + Math.hypot(point2.x - other.x, point2.y - other.y);
+          if (distance < score) {
+            score = distance;
+            best = other;
+          }
+        }
+        if (best) this.applySpecial(item, best);
+        return;
+      }
       const movedEnough = drag.pointerTravel >= 10 && Math.hypot(item.x - drag.x, item.y - drag.y) >= 10 || drag.pointerTravel >= 20;
       if (!movedEnough) return;
       const point = s._worldContainer.toLocal({ x: globalX, y: globalY });
@@ -119618,6 +120211,17 @@ ${message}`;
       }
       const chosen = this.pickAimedBody(item, candidates, point, drag);
       if (chosen) this.applySpecial(item, chosen.ref);
+    }
+    useDroppedSpecial(item) {
+      const s = this.s;
+      if (!s._cauldronMode?.isActive || s._dragging !== item || this.dead || this.inTreasury || !s._currentChamber.items.has(item)) return false;
+      if (item.specialKind === "mars_shield") return this.applySpecial(item, s._caesar);
+      if (item.specialKind !== "clepsydra" || this.magicPause > 0) return false;
+      s._cauldronMode.flyToWheel(item);
+      this.used.push("clepsydra");
+      this.consumeSpecial(item);
+      this.magicPause = 15;
+      return true;
     }
     applySpecial(item, target) {
       const s = this.s, ch = s._currentChamber, kind = item.specialKind;
@@ -119693,22 +120297,36 @@ ${message}`;
         this.eraseCopies.start(ch, target, controlCamera);
       }
       if (kind === "explosion") this.scatterBlast(ch, x, item.body.angle, target.body, blastLedge);
-      if (kind === "weightless" && !this.lightened.has(target)) {
-        const b = target.body;
-        this.lightened.set(target, { mass: b.mass, inertia: b.inertia, gravity: b.gravityScale });
-        const factor = 4 / b.mass;
-        b.unfreezeAnchor();
-        b.mass = 4;
-        b.invMass = b.originalInvMass = 0.25;
-        b.inertia *= factor;
-        b.invInertia = b.originalInvInertia = 1 / b.inertia;
-        b.gravityScale = 0.08;
-        target.runWeightless = true;
-        b.wake();
-      }
+      if (kind === "weightless") this.applyWeightlessness(ch, target);
       SleepingSystem.wakeRegion(s._world.bodies, x, y, 220);
       if (kind !== "clepsydra" && target.type <= ItemType.GEM_RED) this.feed.advanceProgress(0.5);
       return true;
+    }
+    applyWeightlessness(ch, target) {
+      const area = new RigidBody(target.x, target.y, new CircleShape(WEIGHTLESS_RADIUS), { isStatic: true });
+      const touching = /* @__PURE__ */ new Set();
+      for (const { bodyA, bodyB } of this.s._world.activeManifolds) {
+        if (bodyA === target.body) touching.add(bodyB);
+        if (bodyB === target.body) touching.add(bodyA);
+      }
+      for (const item of ch.items) {
+        const b = item.body;
+        if (b.isStatic || item.isSpecialArtifact || item.merging || !isSpecialItemTarget(item.type)) continue;
+        if (item !== target && !touching.has(b) && !CollisionDetector.test(area, b) && !CollisionDetector.test(target.body, b)) continue;
+        if (!this.lightened.has(item)) {
+          this.lightened.set(item, { mass: b.mass, inertia: b.inertia, gravity: b.gravityScale });
+          b.unfreezeAnchor();
+          const mass = Math.min(4, b.mass);
+          b.inertia *= mass / b.mass;
+          b.mass = mass;
+          b.invMass = b.originalInvMass = 1 / mass;
+          b.invInertia = b.originalInvInertia = 1 / b.inertia;
+        }
+        item.runWeightless = true;
+        b.gravityScale = 0;
+        b.velocity.y = Math.min(0, b.velocity.y);
+        b.wake();
+      }
     }
     getBlastBeam(item) {
       if (item.specialKind !== "explosion") return;
@@ -119737,7 +120355,7 @@ ${message}`;
       const isJarB = itemB?.specialKind === "seed_cache" && !itemB.merging;
       if (!isJarA && !isJarB) return;
       const recordImpact = (jar, jarBody, other) => {
-        if (!ch.items.has(jar)) return;
+        if (!ch.items.has(jar) || jarBody.vortexFriction < 1 || other.vortexFriction < 1) return;
         if (other === s._caesar?.body || other.label === "caesar") return;
         if (other.userRef?.type === ItemType.SEED) return;
         const points = manifold?.points ?? [];
@@ -119993,6 +120611,7 @@ ${message}`;
           b.velocity.y = Math.min(b.velocity.y, Math.max(-560, pushVy));
           b.angularVelocity += spin * 0.4;
         }
+        if (state.cat) b.velocity.y = Math.max(b.velocity.y, firstHit ? -110 : 0);
         const maxSpd = 980;
         const spd = Math.hypot(b.velocity.x, b.velocity.y);
         if (spd > maxSpd) {
@@ -120075,6 +120694,16 @@ ${message}`;
         this.shieldBreakout = null;
         return;
       }
+      if (bo.landing) {
+        bo.landing -= dt;
+        if (bo.landing <= 0 || s._draggingCaesar || c.isGrounded) {
+          if (c.isGrounded && !s._draggingCaesar) c.body.velocity.x *= 0.25;
+          this.shieldBreakout = null;
+        } else {
+          this.aimForPile(bo.ch, c, true);
+        }
+        return;
+      }
       const previous = bo.elapsed;
       bo.elapsed += dt;
       c.body.wake();
@@ -120092,17 +120721,54 @@ ${message}`;
       if (c.x < minWallX) c.body.velocity.x = Math.max(c.body.velocity.x, 140);
       else if (c.x > maxWallX) c.body.velocity.x = Math.min(c.body.velocity.x, -140);
       c.body.velocity.y = Math.min(c.body.velocity.y, -560);
-      this.applyShieldWave(bo.ch, c.x, c.y, 132, 0.85, bo);
       const flight = bo.elapsed - (bo.cat ? CAT_LAUNCH : 0);
-      const clearedPile = c.y <= bo.targetY && (!bo.cat || flight >= 0.15);
-      const timedOut = flight >= bo.duration;
+      if (!bo.cat || flight < 0.22) this.applyShieldWave(bo.ch, c.x, c.y, 132, 0.85, bo);
+      let targetY = bo.targetY;
+      let aligned = true;
+      if (bo.cat) {
+        const crest = this.aimForPile(bo.ch, c, false);
+        if (crest) {
+          aligned = Math.abs(crest.position.x - c.x) <= 42;
+          const top = crest.aabb.minY + Math.min(0, crest.velocity.y * 0.18);
+          targetY = Math.max(bo.ch.offsetY + WALL_W + 102, Math.min(targetY, top - 72));
+        }
+      }
+      if (bo.cat && c.y <= targetY && !aligned) c.body.velocity.y = 0;
+      const clearedPile = aligned && c.y <= targetY && (!bo.cat || flight >= 0.15);
+      const timedOut = flight >= (bo.cat ? 1.6 : bo.duration);
       if (clearedPile || timedOut) {
-        this.shieldBreakout = null;
+        if (bo.cat) bo.landing = 1.2;
+        else this.shieldBreakout = null;
         c.body.velocity.y = Math.max(c.body.velocity.y, -240);
         c.body.velocity.x *= 0.4;
         s._mergeVfx?.playCascadeFinale(4, c.x, c.y);
         s.triggerScreenShake(5, 0.2);
       }
+    }
+    // Track the moving crest through descent. Stop steering at first contact or player input.
+    aimForPile(ch, c, descending) {
+      let crest;
+      let best = Infinity;
+      for (const item of ch.items) {
+        const b = item.body;
+        if (b.isStatic || item.merging || item.type === ItemType.SEED) continue;
+        if (descending && b.position.y <= c.y) continue;
+        const distance = Math.abs(b.position.x - c.x);
+        const score = b.aabb.minY + (descending ? distance * 0.5 : distance * 0.18);
+        if (score < best) {
+          best = score;
+          crest = b;
+        }
+      }
+      if (crest) {
+        const margin = WALL_W + (descending ? 32 : 58);
+        const x = Math.max(ch.offsetX + margin, Math.min(
+          ch.offsetX + ch.width - margin,
+          crest.position.x + crest.velocity.x * 0.12
+        ));
+        c.body.velocity.x = Math.max(-320, Math.min(320, (x - c.x) * 10));
+      }
+      return crest;
     }
     updateShieldFx() {
       const c = this.s._caesar;
@@ -120495,6 +121161,119 @@ ${message}`;
     }
   }
 
+  class VortexGesture {
+    path = [];
+    clock = 0;
+    lastTurn = -Infinity;
+    direction = 1;
+    boost = 0;
+    phase = 0;
+    release() {
+      this.path.length = 0;
+      this.lastTurn = -Infinity;
+      this.boost = 0;
+    }
+    update(cup, dt) {
+      this.clock += dt;
+      this.boost = Math.max(0, this.boost - dt / 1.6);
+      this.sample(cup.x, cup.y);
+      this.phase += 3.6 * dt * this.direction * (1 + this.boost * 0.4);
+    }
+    sample(x, y) {
+      const points = this.path;
+      while (points.length && this.clock - points[0].time > 1.5) points.shift();
+      const last = points[points.length - 1];
+      if (last && Math.hypot(x - last.x, y - last.y) < 4) return;
+      points.push({ x, y, time: this.clock });
+      let length = 0, twiceArea = 0;
+      for (let i = points.length - 2; i >= 0; i--) {
+        const a = points[i], b = points[i + 1];
+        length += Math.hypot(b.x - a.x, b.y - a.y);
+        twiceArea += (a.x - x) * (b.y - y) - (a.y - y) * (b.x - x);
+        if (length < 75 || points.length - i < 7) continue;
+        const chord = Math.hypot(x - a.x, y - a.y);
+        if (chord > 0.29 * length) continue;
+        const roundness = 2 * Math.PI * Math.abs(twiceArea) / (length + chord) ** 2;
+        if (roundness < 0.68) continue;
+        const sign = Math.sign(twiceArea);
+        if (sign !== this.direction) this.boost = 0;
+        else if (this.clock - this.lastTurn <= 1.5) this.boost = 1;
+        this.direction = sign;
+        this.lastTurn = this.clock;
+        points.splice(0, points.length - 1);
+        return;
+      }
+    }
+  }
+
+  const curve = [
+    [0, 75, 25, 0, 0],
+    [120, 55, 35, 10, 0],
+    [240, 40, 40, 17, 3],
+    [360, 30, 35, 25, 10],
+    [480, 20, 35, 30, 15],
+    [600, 15, 30, 35, 20],
+    [900, 10, 25, 40, 25]
+  ];
+  function shares(t) {
+    const i = curve.findIndex((row) => row[0] > t);
+    if (i < 0) return curve[curve.length - 1].slice(1);
+    if (!i) return curve[0].slice(1);
+    const a = curve[i - 1], b = curve[i];
+    const f = (t - a[0]) / (b[0] - a[0]);
+    return a.slice(1).map((v, j) => v + f * (b[j + 1] - v));
+  }
+  const groups = [
+    [
+      [ItemType.GEM_RED, 6, 0],
+      [ItemType.GEM_BLUE, 10, 0],
+      [ItemType.BAG_SMALL, 20, 0],
+      [ItemType.GOLD_BAR, 20, 0],
+      [ItemType.CUP_ROYAL, 16, 0]
+    ],
+    [
+      [ItemType.BAG_BIG, 15, 30],
+      [ItemType.CHEST_SMALL, 13, 30],
+      [ItemType.CROWN_GOLD, 12, 80],
+      [ItemType.AMPHORA_GOLD, 10, 80],
+      [ItemType.CHEST_ANCIENT, 10, 140]
+    ],
+    [[ItemType.CHEST_BIG, 9, 200], [ItemType.SARCOPHAGUS, 5, 260]],
+    [[ItemType.COLOSSUS_STATUE, 5, 320], [ItemType.GOLDEN_THRONE, 4, 380], [ItemType.TITAN_COLOSSUS, 3, 440]]
+  ];
+  function weighted(weights, random) {
+    let r = random() * weights.reduce((sum, w) => sum + w, 0);
+    for (let i = 0; i < weights.length; i++) if ((r -= weights[i]) < 0) return i;
+    return 0;
+  }
+  function planTreasure(t, count, items, rainIndex, random = Math.random) {
+    const pools = groups.map((group) => group.filter((entry) => t >= entry[2]));
+    const weights = shares(t).map((w, i) => pools[i].length ? w : 0);
+    const odd = /* @__PURE__ */ new Set();
+    function toggle(type) {
+      if (!odd.delete(type)) odd.add(type);
+    }
+    for (const item of items) toggle(item.type);
+    const expected = weights[3] / 100 * (rainIndex === void 0 ? count : 4);
+    let giants = rainIndex !== void 0 && rainIndex % 4 !== 3 ? 0 : Math.min(2, Math.floor(expected + random()));
+    weights[3] = 0;
+    const result = [];
+    for (let left = count; left > 0; left--) {
+      const giant = giants > 0 && random() < giants / left;
+      if (giant) giants--;
+      const pool = pools[giant ? 3 : weighted(weights, random)];
+      const pairs = pool.filter(([type2]) => odd.has(type2));
+      const type = pairs.length && (giant || random() < 0.48) ? pairs[Math.floor(random() * pairs.length)][0] : pool[weighted(pool.map(([kind, w]) => {
+        if (kind === ItemType.GEM_RED && t < 90) return 14;
+        if (kind === ItemType.GEM_BLUE && t < 120) return 18;
+        return w;
+      }), random)][0];
+      result.push(type);
+      toggle(type);
+    }
+    return result;
+  }
+
   const RANGE = 24;
   const MAX_SPEED = 32;
   function attractPairs(items, held, dt, visible) {
@@ -120625,7 +121404,10 @@ ${message}`;
         actor.eventMode = "none";
       }
       for (const name of frames) {
-        Assets.load("./assets/cauldron/actors/" + name + ".png").then((texture) => this.textures.set(name, texture)).catch((error) => console.warn("Cauldron actor missing", name, error));
+        Assets.load("./assets/cauldron/actors/" + name + ".png").then((texture) => {
+          texture.source.autoGenerateMipmaps = true;
+          this.textures.set(name, texture);
+        }).catch((error) => console.warn("Cauldron actor missing", name, error));
       }
     }
     reset() {
@@ -120694,7 +121476,7 @@ ${message}`;
     }
   }
 
-  const CUP_SEED_MILESTONES = [14, 34, 64, 110, 170, 250];
+  const CUP_SEED_MILESTONES = [24, 52, 88, 136, 196, 276];
   const CUP_SEED_LATE_STEP = 120;
   function getCupMilestoneForRank(rank) {
     if (rank <= 0) return 0;
@@ -120822,12 +121604,26 @@ ${message}`;
     age = 0;
     hold = 0;
     clip = 0.65;
+    sheet = new NineSliceSprite({
+      texture: menuTexture("scroll"),
+      leftWidth: 124,
+      rightWidth: 124,
+      topHeight: 0,
+      bottomHeight: 0,
+      width: 1530,
+      height: 370
+    });
+    rolls = new Sprite(menuTexture("tutorialRoll"));
     constructor() {
       super();
       this.visible = false;
       this.eventMode = "none";
       this.caption.anchor.set(0.5);
-      this.addChild(parchment("scroll", 0, 0, 306, 74), this.caption);
+      this.sheet.anchor.set(0.5);
+      this.sheet.scale.set(0.2);
+      this.rolls.anchor.set(0.5);
+      this.rolls.scale.set(0.2);
+      this.addChild(this.sheet, this.rolls, this.caption);
     }
     show(text, duration) {
       this.age = 0;
@@ -120840,16 +121636,26 @@ ${message}`;
       this.visible = false;
     }
     update(dt, blocked) {
-      if (!this.hold) return;
+      if (!this.hold) return false;
       this.age += dt;
       const enter = Math.min(1, this.age / this.clip);
-      const fall = Math.max(0, (this.age - this.clip - this.hold) / this.clip);
-      if (fall >= 1) return this.reset();
+      const closing = Math.max(0, this.age - this.clip - this.hold);
+      const fold = Math.min(1, closing / 0.325);
+      if (fold >= 1) {
+        this.reset();
+        return !blocked;
+      }
       this.visible = !blocked;
-      this.alpha = Math.min(1, enter * 4) * (1 - fall * fall);
-      this.scale.set(1 - Math.pow(1 - enter, 3) + 0.065 * Math.sin(enter * Math.PI));
-      this.rotation = fall * 0.16;
-      this.y = 90 - 24 * (1 - enter) ** 3 + 92 * fall ** 2;
+      const opening = Math.max(0, Math.min(1, (this.age - 0.15) / 0.3));
+      const spread = (1 - (1 - opening) ** 3) * (1 - fold * fold * (3 - 2 * fold));
+      this.rolls.visible = spread === 0;
+      this.sheet.visible = !this.rolls.visible;
+      this.sheet.width = 248 + (1530 - 248) * spread;
+      this.caption.alpha = Math.max(0, Math.min(1, (spread - 0.9) * 10));
+      const bounce = 0.065 * Math.sin(enter * Math.PI * 3) * (1 - enter);
+      this.scale.set(1 + bounce, 1 - bounce);
+      this.y = 90 - 140 * (1 - enter) ** 3;
+      return false;
     }
   }
 
@@ -120972,6 +121778,162 @@ ${message}`;
     card.on("pointerover", () => face.scale.set(1.035));
     card.on("pointerout", () => face.scale.set(1));
     return card;
+  }
+
+  const R = 48;
+  const clamp$1 = (x) => Math.max(0, Math.min(1, x));
+  function outline(bodies, cx, cy, sign) {
+    const edge = new Float32Array(2 * R + 1).fill(-Infinity);
+    function arc(x, y, r) {
+      for (let i = Math.max(-R, Math.ceil(x - r)); i <= Math.min(R, x + r); i++) {
+        edge[i + R] = Math.max(edge[i + R], y + Math.sqrt(Math.max(0, r * r - (i - x) ** 2)));
+      }
+    }
+    for (const body of bodies) {
+      const x = body.position.x - cx, y = body.position.y - cy;
+      const c = Math.cos(body.angle), s = Math.sin(body.angle);
+      const shape = body.shape;
+      if (shape instanceof CircleShape) {
+        arc(x, sign * y, shape.radius);
+        continue;
+      }
+      const parts = shape instanceof CompoundShape ? shape.children : [shape];
+      for (const part of parts) {
+        if (!(part instanceof RoundedConvexShape)) continue;
+        const pts = part.vertices.map((v) => ({ x: x + c * v.x - s * v.y, y: sign * (y + s * v.x + c * v.y) }));
+        for (let j = 0; j < pts.length; j++) {
+          let a = pts[j], b = pts[(j + 1) % pts.length];
+          arc(a.x, a.y, part.radius);
+          if (a.x > b.x) [a, b] = [b, a];
+          if (b.x - a.x < 1e-6) continue;
+          const slope = (b.y - a.y) / (b.x - a.x);
+          const dy = part.radius / Math.hypot(1, slope), dx = -slope * dy;
+          for (let i = Math.max(-R, Math.ceil(a.x + dx)); i <= Math.min(R, b.x + dx); i++) {
+            edge[i + R] = Math.max(edge[i + R], a.y + dy + (i - a.x - dx) * slope);
+          }
+        }
+      }
+    }
+    return edge;
+  }
+  function paperMesh(body, loads, width, height) {
+    const { x, y } = body.position;
+    const bottom = outline([body], x, y, 1), top = outline([body], x, y, -1);
+    const surface = outline(loads, x, y, 1);
+    const depth = new Float32Array(bottom.length);
+    const left = bottom.findIndex(Number.isFinite), right = bottom.length - 1 - left;
+    for (let i = left; i <= right; i++) {
+      const gap = Math.max(0, -top[i] - surface[i]);
+      depth[i] = 0.76 * Math.exp(-gap / 19);
+    }
+    for (let i = left + 1; i <= right; i++) depth[i] = Math.max(depth[i], depth[i - 1] * 0.92);
+    for (let i = right - 1; i >= left; i--) depth[i] = Math.max(depth[i], depth[i + 1] * 0.92);
+    for (const profile of [bottom, depth]) {
+      const raw = profile.slice();
+      for (let i = left; i <= right; i++) {
+        let sum = 0;
+        for (let j = -8; j <= 8; j++) sum += raw[Math.max(left, Math.min(right, i + j))] * (9 - Math.abs(j));
+        profile[i] = sum / 81;
+      }
+    }
+    const sample = (a, u) => {
+      const k2 = Math.min(right, Math.max(left, u + R)), i = Math.floor(k2);
+      return a[i] + (a[Math.min(i + 1, right)] - a[i]) * (k2 - i);
+    };
+    const cols = 40, rows = 60;
+    const vertices = new Float32Array(2 * (cols + 1) * (rows + 1));
+    const uvs = new Float32Array(vertices.length), offsets = new Float32Array(vertices.length);
+    const indices = new Uint32Array(6 * cols * rows);
+    const c = Math.cos(body.angle), s = Math.sin(body.angle);
+    let k = 0;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+      const n = j * (cols + 1) + i, u = i / cols, v = j / rows;
+      uvs[2 * n] = u;
+      uvs[2 * n + 1] = v;
+      const px = (u - 0.5) * width, py = (v - 0.5) * height;
+      const X = vertices[2 * n] = px * c - py * s, Y = vertices[2 * n + 1] = px * s + py * c;
+      const base = sample(bottom, X), amount = sample(depth, X);
+      offsets[2 * n] = 2.4 * Math.tanh(X / 16);
+      offsets[2 * n + 1] = amount * (base - Y);
+      if (i < cols && j < rows) {
+        const m = n + cols + 1;
+        indices.set([n, n + 1, m, m, n + 1, m + 1], k);
+        k += 6;
+      }
+    }
+    const rest = vertices.slice();
+    return { vertices, uvs, indices, pose(progress) {
+      const t = clamp$1(progress), ease = t * t * (3 - 2 * t);
+      for (let i = 0; i < vertices.length; i++) vertices[i] = rest[i] + offsets[i] * ease;
+    } };
+  }
+
+  const PRESS_TIME = 0.21;
+  class FallingNotice extends Container {
+    roll;
+    grid;
+    debris = new Graphics();
+    impact = 0;
+    scraps = [];
+    constructor(body, loads) {
+      super();
+      this.eventMode = "none";
+      this.position.copyFrom(body.position);
+      const texture = menuTexture("tutorialRoll");
+      this.grid = paperMesh(body, loads, texture.width * 0.2, texture.height * 0.2);
+      const { vertices, uvs, indices } = this.grid;
+      this.roll = new MeshSimple({ texture, vertices, uvs, indices });
+      this.addChild(this.roll, this.debris);
+      this.grid.pose(1);
+      const mid = vertices.length / 2 - 1;
+      this.debris.position.set(vertices[mid], vertices[mid + 1]);
+      this.grid.pose(0);
+    }
+    update(dt) {
+      this.impact += dt;
+      if (this.roll.visible) {
+        this.grid.pose(this.impact / PRESS_TIME);
+        this.roll.geometry.getBuffer("aPosition").update();
+      }
+      const t = this.impact - PRESS_TIME;
+      if (t < 0) return;
+      this.roll.visible = t < 0.035;
+      if (!this.scraps.length) {
+        for (let i = 0; i < 25; i++) {
+          const dust = i >= 11;
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 65 + Math.random() * 135;
+          this.scraps.push({
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 95,
+            life: dust ? 0.25 + Math.random() * 0.24 : 0.58 + Math.random() * 0.46,
+            size: dust ? 1 + Math.random() * 1.5 : 3 + Math.random() * 4,
+            turn: (Math.random() - 0.5) * 28,
+            dust
+          });
+        }
+      }
+      const g = this.debris.clear();
+      if (t < 0.14) g.circle(0, 0, 6 + t * 170).stroke({ width: 3, color: 16768907, alpha: 1 - t / 0.14 });
+      let alive = false;
+      for (const s of this.scraps) {
+        if (t >= s.life) continue;
+        alive = true;
+        const travel = (1 - Math.exp(-3 * t)) / 3;
+        const x = s.vx * travel;
+        const y = s.vy * travel + (s.dust ? 90 : 155) * t * t;
+        const alpha = Math.min(1, (1 - t / s.life) * 2);
+        if (s.dust) {
+          g.circle(x, y, s.size).fill({ color: 16764773, alpha });
+        } else {
+          const a = s.turn * t;
+          const u = Math.cos(a) * s.size, v = Math.sin(a) * s.size;
+          const w = 0.15 + 0.5 * Math.abs(Math.sin(a * 1.6));
+          g.poly([x - u, y - v, x - v * w, y + u * w, x + u, y + v, x + v * w - u * 0.3, y - u * w - v * 0.3]).fill({ color: Math.sin(a) > 0 ? 16772547 : 15316857, alpha }).stroke({ color: 8737846, width: 0.65, alpha });
+        }
+      }
+      if (!alive) this.destroy({ children: true });
+    }
   }
 
   const STEP_LABELS = {
@@ -121346,8 +122308,7 @@ ${message}`;
       this.roll = roll;
       this.originX = body.x;
       this.originY = body.y;
-      this.pose(OPEN, 0, false);
-      Ticker.shared.add(this.tick);
+      this.open();
     }
     age = 0;
     done;
@@ -121359,9 +122320,14 @@ ${message}`;
     drop = (2200 + Math.random() * 500) * UNIT;
     tilt = -this.dir * (14 + Math.random() * 8);
     endTilt = -this.dir * (48 + Math.random() * 36);
+    open() {
+      this.age = 0;
+      this.pose(OPEN, 0, false);
+      Ticker.shared.remove(this.tick).add(this.tick);
+    }
     dismiss(done) {
       this.root.eventMode = "none";
-      this.dim.visible = false;
+      if (this.dim) this.dim.visible = false;
       this.done = done;
       this.age = this.roll.visible ? 0.3 : 0;
       Ticker.shared.remove(this.tick).add(this.tick);
@@ -121405,6 +122371,69 @@ ${message}`;
       this.body.scale.y *= mix(1 + 0.03 * up, 0.72, down);
     };
   }
+  const smooth = (value) => {
+    const t = Math.max(0, Math.min(1, value));
+    return t * t * (3 - 2 * t);
+  };
+  class ManualScrollMotion {
+    constructor(root, dim, body, board, content, roll, source, drop) {
+      this.root = root;
+      this.dim = dim;
+      this.body = body;
+      this.board = board;
+      this.content = content;
+      this.roll = roll;
+      this.source = source;
+      this.drop = drop;
+      this.pose();
+      Ticker.shared.add(this.tick);
+    }
+    progress = 0;
+    closing;
+    dismiss(done) {
+      this.root.eventMode = "none";
+      this.closing = { x: this.body.x, y: this.body.y + 8 * smooth((this.progress - 0.38) / 0.55), start: this.progress, angle: this.body.rotation, done };
+      Ticker.shared.remove(this.tick).add(this.tick);
+    }
+    destroy() {
+      Ticker.shared.remove(this.tick);
+      if (!this.root.destroyed) this.root.destroy({ children: true });
+      this.closing?.done();
+    }
+    pose() {
+      const p = this.progress;
+      const flight = smooth(p / 0.44);
+      const spread = smooth((p - 0.38) / 0.55);
+      const settle = Math.sin(Math.PI * smooth((p - 0.62) / 0.38));
+      const from = this.closing ?? this.source;
+      const move = this.closing ? 1 - smooth(p / (this.closing.start || 1)) : flight;
+      this.body.position.set(mix(from.x, GAME_W / 2, move), mix(from.y, GAME_H / 2, move) - 8 * spread);
+      this.body.rotation = this.closing ? this.closing.angle * (1 - move) : -0.24 * (1 - flight);
+      this.body.scale.set(1 + 0.035 * settle);
+      this.dim.alpha = smooth(p / 0.65);
+      this.roll.height = mix(370, 848, flight);
+      this.roll.scale.set(mix(0.2, 0.5, flight));
+      this.roll.alpha = 1 - smooth(spread / 0.15);
+      this.roll.visible = this.roll.alpha > 0;
+      this.board.width = mix(280, 388 / this.board.scale.x, spread);
+      this.board.alpha = 1 - this.roll.alpha;
+      this.board.visible = this.board.alpha > 0;
+      this.content.alpha = smooth((spread - 0.78) / 0.22);
+      this.content.visible = this.content.alpha > 0;
+    }
+    tick = (ticker) => {
+      if (this.root.destroyed) return this.destroy();
+      const dt = ticker.deltaMS / 1e3;
+      this.progress = Math.max(0, Math.min(1, this.progress + (this.closing ? -dt / 0.34 : dt / 0.46)));
+      this.pose();
+      if (this.closing && this.progress === 0) {
+        this.drop();
+        this.destroy();
+      } else if (this.progress === 1) {
+        Ticker.shared.remove(this.tick);
+      }
+    };
+  }
 
   const STORAGE_ENABLED = "pigeon_cauldron_tutorial_enabled_v1";
   const STORAGE_PROLOGUE_DONE = "pigeon_cauldron_prologue_done_v1";
@@ -121415,6 +122444,21 @@ ${message}`;
   const BADGE_GAP_Y = 52;
   const BADGE_LINGER_SEC = 14;
   const TUTORIAL_SCROLLS = {
+    gold_magnet: {
+      id: "gold_magnet",
+      get title() {
+        return tr("ЗОЛОТОЙ МАГНИТ", "GOLD MAGNET");
+      },
+      get actionBadge() {
+        return tr("УДЕРЖИВАЙ", "HOLD");
+      },
+      get description() {
+        return tr("Удерживай магнит. Обведи его кубком, чтобы задать направление вихря. Ещё круг усилит вихрь. Отпусти, чтобы сберечь заряд.", "Hold the magnet. Circle it with the cup to set the spin. Circle again to boost it. Release to save charge.");
+      },
+      accentColor: 16764232,
+      iconPath: "./assets/specials/gold_vortex.svg",
+      fallbackSymbol: "🌀"
+    },
     seed_magnet: {
       id: "seed_magnet",
       get title() {
@@ -121430,6 +122474,20 @@ ${message}`;
       iconPath: "./assets/specials/seed_magnet_body.png",
       fallbackSymbol: "🧲"
     },
+    ariadne: {
+      id: "ariadne",
+      get title() {
+        return tr("НИТЬ АРИАДНЫ", "ARIADNE’S THREAD");
+      },
+      get actionBadge() {
+        return tr("ТАЩИ ➔ ПРЕДМЕТ ИЛИ КОЛЕСО", "DRAG ➔ TREASURE / WHEEL");
+      },
+      get description() {
+        return tr("Отпусти нить над голубем. Кубок достанет куда угодно на 15 секунд. Последние 3 секунды нить мерцает.", "Release over the pigeon for 15 seconds of unlimited reach. The thread flickers for the last 3 seconds.");
+      },
+      accentColor: 16764745,
+      fallbackSymbol: "🧵"
+    },
     ice_freeze: {
       id: "ice_freeze",
       get title() {
@@ -121439,7 +122497,7 @@ ${message}`;
         return tr("ТАЩИ ➔ ПРЕДМЕТ ИЛИ КОЛЕСО", "DRAG  ➔  TREASURE / WHEEL");
       },
       get description() {
-        return tr("Перетащи кристалл на предмет или колесо. Сброс замрёт на 14 секунд, а время лихорадки продолжит идти.", "Drag onto treasure or the Wheel to freeze drops for 14 seconds. The Gold Rush timer keeps running.");
+        return tr("Отпусти снежинку над колесом. Сброс замрёт на 14 секунд. Во время лихорадки цель — её плашка.", "Release over the Wheel to freeze drops for 14 seconds. During Gold Rush, use its banner.");
       },
       accentColor: 8251647,
       fallbackSymbol: "❄️"
@@ -121468,7 +122526,7 @@ ${message}`;
         return tr("ТАЩИ ➔ ПРЕДМЕТ", "DRAG  ➔  ANY TREASURE");
       },
       get description() {
-        return tr("Перетащи часы на предмет, чтобы замедлить время и колесо на 15 секунд!", "Drag onto any treasure to slow time and the Wheel for 15 seconds!");
+        return tr("Отпусти часы над колесом, чтобы замедлить время и колесо на 15 секунд.", "Release over the Wheel to slow time and the Wheel for 15 seconds.");
       },
       accentColor: 8377087,
       iconPath: "./assets/specials/clepsydra_body.png",
@@ -121513,7 +122571,7 @@ ${message}`;
         return tr("ТАЩИ ➔ ЦЕЗАРЬ", "DRAG  ➔  CAESAR");
       },
       get description() {
-        return tr("Поднеси щит к Цезарю. Можно надеть два щита. Каждый спасает от одного раздавливания. Перенос щита крутит колесо вчетверо медленнее.", "Bring up to two shields to Caesar. Each blocks one crushing hit. Dragging a shield costs a quarter of the usual wheel movement.");
+        return tr("Отпусти щит над голубем. Можно носить два щита. Каждый спасает от одного раздавливания.", "Release over the pigeon to equip a shield. Carry up to two shields. Each blocks one crushing hit.");
       },
       accentColor: 16761950,
       iconPath: "./assets/specials/mars_shield_body.png",
@@ -121543,7 +122601,7 @@ ${message}`;
         return tr("ТАЩИ ➔ ТЯЖЁЛЫЙ ПРЕДМЕТ", "DRAG  ➔  HEAVY ITEM");
       },
       get description() {
-        return tr("Перетащи гирю на тяжёлый сундук или монолит, чтобы он стал лёгким как пёрышко!", "Drag onto a heavy chest or monolith to make it light as a feather!");
+        return tr("Перетащи гирю на груз. Он и соседние предметы станут невесомыми!", "Drag onto a load to make it and nearby items weightless!");
       },
       accentColor: 10416312,
       iconPath: "./assets/specials/weightless_body.png",
@@ -121746,7 +122804,9 @@ ${message}`;
       }
       if (this._prologueSeedsCollected >= 3 || remainingSeeds <= 1) {
         this._prologueStep = "drag_merge";
+        this._host.spawnProloguePair();
         this._syncPrologueBannerText();
+        this._prologueBanner?.open();
         playParchmentSound(true);
       }
     }
@@ -121755,6 +122815,7 @@ ${message}`;
         this._prologueStep = "early_drop";
         this._host.onEarlyDropStepEntered();
         this._syncPrologueBannerText();
+        this._prologueBanner?.open();
         playParchmentSound(true);
       }
     }
@@ -121790,13 +122851,14 @@ ${message}`;
       this._seenScrolls.add(id);
       this._saveState();
       const idx = this._badges.findIndex((b) => b.id === id);
+      const source = this._badges[idx]?.root.position.clone() ?? new Point(BADGE_X, BADGE_START_Y);
       if (idx >= 0) {
         const [removed] = this._badges.splice(idx, 1);
         removed.root.destroy({ children: true });
         this._layoutBadges();
       }
       playParchmentSound(true);
-      this._buildScrollOverlay(def);
+      this._buildScrollOverlay(def, source);
     }
     closeScroll() {
       if (!this._scrollOverlay) return;
@@ -121836,10 +122898,6 @@ ${message}`;
         b.root.position.set(BADGE_X, b.currentY);
         const qPulse = 1 + Math.sin(this._worldAnimTime * 6.5 + i * 1.3) * 0.14;
         b.qBadge.scale.set(qPulse);
-        b.ringGfx.clear();
-        const ringAlpha = 0.32 + 0.35 * (0.5 + 0.5 * Math.sin(this._worldAnimTime * 4.8 + i));
-        const def = TUTORIAL_SCROLLS[b.id];
-        b.ringGfx.circle(0, 0, 23 + Math.sin(this._worldAnimTime * 4.8 + i) * 2.2).stroke({ color: def.accentColor, width: 2.2, alpha: ringAlpha });
         if (this._host.isItemKindOnField(b.id)) {
           b.lingerRemaining = BADGE_LINGER_SEC;
         } else {
@@ -121859,7 +122917,7 @@ ${message}`;
       this._prologueStep = "none";
       this._prologueDone = true;
       this._saveState();
-      this._clearPrologueUi();
+      this._clearPrologueUi(notifyWheel);
       this._worldHintGfx.clear();
       this._uiHintGfx.clear();
       this._handContainer.visible = false;
@@ -121920,9 +122978,22 @@ ${message}`;
         e.stopPropagation();
         this._finishPrologue(true, true);
       });
-      wrap.addChild(bg, title, sub, skipBtn);
+      const page = new Container();
+      page.addChild(bg, title, sub, skipBtn);
+      const roll = new NineSliceSprite({
+        texture: menuTexture("tutorialRoll"),
+        leftWidth: 0,
+        rightWidth: 0,
+        topHeight: 85,
+        bottomHeight: 85,
+        width: 247,
+        height: 360
+      });
+      roll.anchor.set(0.5);
+      roll.scale.set(0.25);
+      wrap.addChild(roll, page);
       this._uiLayer.addChild(wrap);
-      this._prologueBanner = wrap;
+      this._prologueBanner = new TutorialScrollMotion(wrap, null, wrap, page, roll);
       this._prologueTitle = title;
       this._prologueSub = sub;
     }
@@ -121993,9 +123064,15 @@ ${message}`;
       this._handContainer.scale.set(scale);
       this._handContainer.rotation = -0.22;
     }
-    _clearPrologueUi() {
-      if (this._prologueBanner) {
-        this._prologueBanner.destroy({ children: true });
+    _clearPrologueUi(animate = false) {
+      const banner = this._prologueBanner;
+      if (banner) {
+        if (animate) {
+          this._departing.add(banner);
+          banner.dismiss(() => this._departing.delete(banner));
+        } else {
+          banner.destroy();
+        }
         this._prologueBanner = null;
         this._prologueTitle = null;
         this._prologueSub = null;
@@ -122074,29 +123151,16 @@ ${message}`;
       const root = new Container();
       root.eventMode = "static";
       root.cursor = "pointer";
-      const ringGfx = new Graphics();
-      const medalBg = new Graphics();
-      medalBg.circle(0, 0, 20).fill({ color: 1905163, alpha: 0.94 }).stroke({ color: 15120476, width: 2.4 }).circle(0, 0, 16.5).stroke({ color: def.accentColor, width: 1.1, alpha: 0.55 });
+      root.hitArea = new Rectangle(-23, -25, 49, 46);
+      const paper = menuSprite("tutorialPaper", 0, -1, 52);
       const iconHost = new Container();
       iconHost.eventMode = "none";
       this._attachIconVisual(iconHost, def, 26);
       const qBadge = new Container();
-      qBadge.position.set(14, -14);
+      qBadge.position.set(15, -15);
       qBadge.eventMode = "none";
-      const qBg = new Graphics();
-      qBg.circle(0, 0, 9.5).fill({ color: 14235689 }).stroke({ color: 16771230, width: 1.8 });
-      const qTxt = new Text({
-        text: "?",
-        style: {
-          fontFamily: "Caesar Dressing, Arial, sans-serif",
-          fontSize: 13,
-          fontWeight: "bold",
-          fill: 16775388
-        }
-      });
-      qTxt.anchor.set(0.5, 0.5);
-      qBadge.addChild(qBg, qTxt);
-      root.addChild(ringGfx, medalBg, iconHost, qBadge);
+      qBadge.addChild(menuSprite("tutorialQuestion", 0, 0, 22));
+      root.addChild(paper, iconHost, qBadge);
       root.on("pointerdown", (e) => {
         e.stopPropagation();
         this.openScroll(id);
@@ -122108,7 +123172,6 @@ ${message}`;
         id,
         root,
         qBadge,
-        ringGfx,
         age: 0,
         lingerRemaining: BADGE_LINGER_SEC,
         targetY,
@@ -122172,7 +123235,7 @@ ${message}`;
         });
       }
     }
-    _buildScrollOverlay(def) {
+    _buildScrollOverlay(def, source) {
       const root = new Container();
       root.eventMode = "static";
       const dim = new Graphics();
@@ -122194,7 +123257,6 @@ ${message}`;
       body.pivot.set(GAME_W / 2, sy + h / 2);
       body.position.copyFrom(body.pivot);
       const page = new Container();
-      page.addChild(scrollGfx);
       const roll = new NineSliceSprite({
         texture: menuTexture("tutorialRoll"),
         leftWidth: 0,
@@ -122209,7 +123271,7 @@ ${message}`;
       roll.position.copyFrom(body.pivot);
       roll.eventMode = "static";
       roll.on("pointerdown", (e) => e.stopPropagation());
-      body.addChild(roll, page);
+      body.addChild(scrollGfx, roll, page);
       root.addChild(body);
       const cx = GAME_W * 0.5;
       const tagTxt = new Text({
@@ -122307,7 +123369,16 @@ ${message}`;
       });
       page.addChild(okBtn);
       this._uiLayer.addChild(root);
-      this._scrollOverlay = new TutorialScrollMotion(root, dim, body, page, roll);
+      this._scrollOverlay = new ManualScrollMotion(
+        root,
+        dim,
+        body,
+        scrollGfx,
+        page,
+        roll,
+        source,
+        () => this._host.dropManual()
+      );
     }
     _loadState() {
       try {
@@ -122341,10 +123412,11 @@ ${message}`;
     }
   }
 
+  const ROLLBACK_GLOW = 6222550;
   const PALETTES = {
     rollback: {
       core: 16775382,
-      glow: 6222550,
+      glow: ROLLBACK_GLOW,
       accent: 16768890,
       diamond: false,
       defaultCount: 6,
@@ -122446,8 +123518,8 @@ ${message}`;
       let impactCallback = opts?.onFirstImpact;
       for (let i = 0; i < count; i++) {
         const frac = count > 1 ? i / (count - 1) : 0.5;
-        const tx = this._winX + 14 + (targetWidth - 28) * (0.08 + frac * 0.84) + (Math.random() - 0.5) * 12;
-        const ty = this._winY + this._winH * (0.28 + Math.random() * 0.44);
+        const tx = opts?.target ? opts.target.x + frac * opts.target.width : this._winX + 14 + (targetWidth - 28) * (0.08 + frac * 0.84) + (Math.random() - 0.5) * 12;
+        const ty = opts?.target ? opts.target.y + (Math.random() - 0.5) * 22 : this._winY + this._winH * (0.28 + Math.random() * 0.44);
         const spreadSign = i % 2 === 0 ? -1 : 1;
         const fanMag = burstPop ? (54 + Math.random() * 76) * (0.55 + Math.abs(frac - 0.5) * 1.15) : (28 + Math.random() * 58) * (0.45 + Math.abs(frac - 0.5) * 1.1);
         const midX = burstPop ? startX + (tx - startX) * 0.36 + spreadSign * fanMag : (startX + tx) * 0.5 + spreadSign * fanMag;
@@ -122684,23 +123756,344 @@ ${message}`;
     }
   }
 
+  function weatherAt(step, interval) {
+    return ["gold", "frost", "storm"][Math.max(0, Math.floor(step / interval) - 1) % 3];
+  }
+  function treasure(i) {
+    return !i.merging && !i.isSpecialArtifact && !i.architecture && !i.cupLocked && i.type <= ItemType.COIN && !i.body.isStatic;
+  }
+  class CauldronWeather {
+    fx = new Graphics();
+    ice = /* @__PURE__ */ new Map();
+    charged = /* @__PURE__ */ new Set();
+    clock = 0;
+    clear() {
+      this.releasePull();
+      for (const i of this.ice.keys()) this.thaw(i);
+      this.charged.clear();
+      this.flashes.length = 0;
+      this.snow = false;
+      this.clock = 0;
+      this.wasCharged = false;
+      this.shake = 0;
+      this.fx.clear();
+    }
+    freeze(i) {
+      if (!treasure(i) || this.ice.has(i)) return;
+      this.ice.set(i, { tint: i.view.tint, damage: 0 });
+      i.view.tint = 7523071;
+      i.body.weatherLocked = true;
+      i.body.freezeAnchor();
+    }
+    thaw(i) {
+      const tint = this.ice.get(i)?.tint;
+      if (tint === void 0) return;
+      if (!i.view.destroyed) i.view.tint = tint;
+      i.body.weatherLocked = false;
+      i.body.unfreezeAnchor();
+      this.ice.delete(i);
+    }
+    beginFrost(host) {
+      for (const i of host.items) {
+        if (i !== host.draggingItem && i.body.position.y > 0) this.freeze(i);
+      }
+      this.snow = true;
+    }
+    get frozenCount() {
+      return this.ice.size;
+    }
+    breakIce(i, burst) {
+      if (!this.ice.has(i)) return;
+      const { x, y } = i.body.position;
+      this.thaw(i);
+      burst(x, y);
+    }
+    frost(host, dt, burst) {
+      const g = this.fx;
+      for (const [i, state] of this.ice) {
+        if (!host.items.has(i) || i.view.destroyed) {
+          this.thaw(i);
+          continue;
+        }
+        if (i.merging) {
+          this.breakIce(i, burst);
+          continue;
+        }
+        const b = i.body;
+        const pull = i === host.draggingItem ? host.icePull : null;
+        const distance = pull ? Math.hypot(pull.x, pull.y) : 0;
+        const pulling = pull && distance > 18;
+        if (pulling) {
+          const previous = state.damage;
+          const seconds = Math.min(3.9, 0.57 + b.mass * 0.024) / (1 + 0.13 * host.cupRank);
+          state.damage += dt * Math.min(1, (distance - 18) / 32) / seconds;
+          if (state.damage >= 1) {
+            this.breakIce(i, burst);
+            const speed = 340 / distance;
+            b.velocity.set(pull.x * speed, pull.y * speed);
+            b.externalImpulseTime = Math.max(0.1, b.externalImpulseTime);
+            const joint = host.cauldronWorld.dragJoint;
+            if (joint?.body === b) joint.iceImpulseLeft = 0.1;
+            host.triggerScreenShake(2.2, 0.12);
+            continue;
+          }
+          if ([0.18, 0.48, 0.8].some((t) => previous < t && state.damage >= t))
+            structureAudio.playCrack(45 + 70 * state.damage);
+        }
+        const { x, y } = b.position;
+        const r = ITEMS[i.type].size * 0.78;
+        const shake = pulling && state.damage > 0.8 ? Math.sin(this.clock * 85) * 1.6 : 0;
+        const cx = x + shake;
+        g.moveTo(cx - r, y - r * 0.35).lineTo(cx - r * 0.55, y - r).lineTo(cx + r * 0.36, y - r).stroke({ color: 13236991, width: 2, alpha: 0.85 });
+        for (let k = 0; k < 5; k++) {
+          const length = Math.min(1, state.damage * 5 - k);
+          if (length <= 0) break;
+          const angle = b.id * 2.4 + k * 2.51;
+          const dx = Math.cos(angle) * r * length, dy = Math.sin(angle) * r * length;
+          for (const dark of [true, false]) {
+            g.moveTo(cx, y).lineTo(cx + dx * 0.38 - dy * 0.15, y + dy * 0.38 + dx * 0.15).lineTo(cx + dx * 0.56 + dy * 0.07, y + dy * 0.56 - dx * 0.07).lineTo(cx + dx, y + dy).stroke({ color: dark ? 1131895 : 15138815, width: dark ? 3 : 1.35, alpha: 0.95 });
+          }
+        }
+      }
+      if (!this.snow || !this.frozenCount) return;
+      for (let n = 0; n < 40; n++) {
+        const x = (n * 137 + 14 * Math.sin(this.clock * 2 + n) + GAME_W) % GAME_W;
+        g.circle(x, (n * 83 + this.clock * (42 + n)) % GAME_H, n % 3 === 0 ? 1.7 : 1);
+      }
+      g.fill({ color: 14285823, alpha: 0.8 });
+    }
+    arc(a, b, color, pulse = 0) {
+      const g = this.fx;
+      const dx = b.x - a.x, dy = b.y - a.y, length = Math.max(1, Math.hypot(dx, dy));
+      const steps = Math.max(4, Math.min(38, Math.ceil(length / 12)));
+      const phase = Math.floor(this.clock * 19);
+      for (const core of [false, true]) {
+        g.moveTo(a.x, a.y);
+        for (let j = 1; j < steps; j++) {
+          const t = j / steps;
+          const kink = Math.sin(phase * 13 + j * 17) * Math.sin(j * 5.7 + phase) * Math.min(8, length * 0.13);
+          g.lineTo(a.x + dx * t + dy / length * kink, a.y + dy * t - dx / length * kink);
+        }
+        g.lineTo(b.x, b.y).stroke({ color: core ? 16056319 : color, width: core ? 1.15 + pulse : 4.5 + 4 * pulse, alpha: core ? 0.96 : 0.72 + 0.26 * pulse });
+      }
+      g.circle(a.x, a.y, 3).fill({ color: 16777215, alpha: 0.95 });
+    }
+    flashes = [];
+    snow = false;
+    get chargeCount() {
+      return this.charged.size;
+    }
+    isCharged(i) {
+      return this.charged.has(i);
+    }
+    stopSnow() {
+      this.snow = false;
+    }
+    remove(i) {
+      if (i === this.source) this.releasePull();
+      this.pulls.delete(i);
+      this.charged.delete(i);
+      this.thaw(i);
+    }
+    flash(x, y, kind) {
+      this.flashes.push({ x, y, age: 0, kind });
+    }
+    relay(i) {
+      if (this.charged.has(i)) return;
+      this.charged.add(i);
+      this.flash(i.body.position.x, i.body.position.y, "relay");
+    }
+    ground(x, y) {
+      this.flash(x, y, "ground");
+      wheelAudio.playDischarge(true);
+    }
+    strike(i) {
+      if (!treasure(i) || i.type > ItemType.GEM_RED || this.chargeCount >= 3 || this.charged.has(i)) return;
+      this.charged.add(i);
+      this.flash(i.body.position.x, Math.max(50, i.body.position.y), "strike");
+    }
+    beginStorm(host) {
+      const pool = [...host.items].filter((i) => treasure(i) && i.type <= ItemType.GEM_RED);
+      const paired = pool.filter((i) => pool.some((j) => i !== j && j.mergeKey === i.mergeKey));
+      const before = this.chargeCount;
+      for (const group of [paired, pool]) {
+        const options = group.filter((i) => !this.charged.has(i));
+        while (options.length && this.chargeCount < 3) {
+          const [i] = options.splice(Math.floor(Math.random() * options.length), 1);
+          this.strike(i);
+        }
+      }
+      if (this.chargeCount > before) wheelAudio.playDischarge(false);
+    }
+    missingPair(items) {
+      const missing = [...this.charged].filter((i) => items.has(i) && treasure(i) && ![...items].some((j) => j !== i && treasure(j) && j.mergeKey === i.mergeKey));
+      return missing.length ? missing[Math.floor(Math.random() * missing.length)].type : void 0;
+    }
+    wasCharged = false;
+    shake = 0;
+    get mobility() {
+      return this.chargeCount >= 3 ? 0 : this.chargeCount === 2 ? 0.3 : this.chargeCount === 1 ? 0.6 : 1;
+    }
+    electrify(host) {
+      const n = Math.min(3, this.chargeCount);
+      this.shake = 0;
+      if (!n && !this.wasCharged) return;
+      const { x, y } = host.caesarPos;
+      if (!!n !== this.wasCharged) {
+        this.flash(x, y, n ? "strike" : "ground");
+        this.wasCharged = !!n;
+      }
+      if (!n) return;
+      const phase = this.clock * (n === 3 ? 4 : n === 2 ? 2.5 : 1.25);
+      const pulse = phase % 1;
+      const angle = Math.floor(phase) * 2.4 + pulse * 0.65;
+      const point = (a, r) => ({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.85 });
+      const p = point(angle, 33), tip = point(angle + 0.12, 40 + pulse * 10);
+      this.fx.moveTo(p.x, p.y).lineTo(tip.x, tip.y).stroke({ color: 12582911, width: 2, alpha: 1 - pulse });
+      if (pulse > 0.24 * n) return;
+      this.shake = Math.sin(this.clock * 86) * 0.45 * n;
+      for (let j = 0; j < n; j++) {
+        const a = angle + j * Math.PI * 2 / n;
+        this.arc(point(a, 31), point(a + (n === 1 ? 0.45 : 1.28), 36), 5360383);
+      }
+    }
+    sparks(dt) {
+      const g = this.fx;
+      for (let k = this.flashes.length - 1; k >= 0; k--) {
+        const f = this.flashes[k], { x, y, kind } = f;
+        const t = (f.age += dt) / (kind === "ground" ? 0.55 : kind === "strike" ? 0.38 : 0.23);
+        if (t >= 1) {
+          this.flashes.splice(k, 1);
+          continue;
+        }
+        if (kind === "strike" && t < 0.7) this.arc({ x: x + Math.sin(y) * 34, y: 0 }, f, 8973567);
+        const r = (kind === "ground" ? 76 : 34) * t;
+        g.circle(x, y, r).fill({ color: 11993087, alpha: 0.4 * (1 - t) }).stroke({ color: 16777215, width: 3, alpha: 1 - t });
+        for (let n = 0; n < 10; n++) {
+          const angle = n * Math.PI / 5 + x, dx = Math.cos(angle) * r, dy = Math.sin(angle) * r;
+          g.moveTo(x + dx * 0.75, y + dy * 0.75).lineTo(x + dx * 1.25, y + dy * 1.25);
+        }
+        g.stroke({ color: kind === "ground" ? 16772484 : 7990015, width: 2, alpha: 1 - t });
+      }
+    }
+    // A pull lasts for one continuous grip. Velocities are applied for all XPBD substeps.
+    source = null;
+    pulls = /* @__PURE__ */ new Map();
+    driven = [];
+    releasePull() {
+      this.source = null;
+      this.pulls.clear();
+    }
+    pull(copy, held, dt) {
+      const b = copy.body, p = b.position, goal = held.body.position;
+      const dx = goal.x - p.x, dy = goal.y - p.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      const u = dx / d, v = dy / d;
+      let state = this.pulls.get(copy);
+      if (!state) {
+        state = { age: 0, x: 0, y: 0, pulse: 0 };
+        this.pulls.set(copy, state);
+      }
+      const age = state.age;
+      state.age += dt;
+      const blocked = b.velocity.x * u + b.velocity.y * v < 65;
+      const phase = age % 0.4;
+      if (phase < dt + 1e-6 && (age < 0.1 || blocked)) state.pulse = 1;
+      else state.pulse = Math.max(0, state.pulse - dt * 7);
+      const ramp = Math.min(1, age / 1.5);
+      const surge = age < 0.3 ? 190 * (1 - age / 0.3) : 0;
+      const speed = Math.min(155 + 165 * ramp + surge + 70 * state.pulse, d * 8);
+      const wobble = age < 0.8 ? 0 : Math.sin(age * 21) * Math.min(1, (age - 0.8) * 4) * 65;
+      const side = (Math.floor(age / 0.4) % 2 ? 1 : -1) * state.pulse * 55 + wobble;
+      const lift = blocked && age >= 0.8 ? 85 + 75 * state.pulse : 0;
+      state.x = u * speed - v * side;
+      state.y = v * speed + u * side - Math.abs(u) * lift;
+      this.arc(p, goal, 6875903, state.pulse);
+    }
+    drive(i, x, y, lead) {
+      const b = i.body;
+      if (!b.pileDrive) this.driven.push(i);
+      b.unfreezeAnchor();
+      b.hasSettledPose = false;
+      b.externalImpulseTime = Math.max(0.08, b.externalImpulseTime);
+      b.pileDrive = { x, y, lead };
+    }
+    preparePull(host) {
+      const held = this.source;
+      if (!held || host.draggingItem !== held || !treasure(held) || held.body.weatherLocked) return;
+      const goal = held.body.position;
+      for (const [copy, state] of this.pulls) {
+        if (!host.items.has(copy) || !treasure(copy) || copy.body.weatherLocked) continue;
+        const p = copy.body.position;
+        const dx = goal.x - p.x, dy = goal.y - p.y, d = Math.max(1, Math.hypot(dx, dy));
+        const u = dx / d, v = dy / d;
+        this.drive(copy, state.x, state.y, true);
+        const r = ITEMS[copy.type].size;
+        const power = state.age >= 1.5 ? 1 : Math.min(0.72, 0.18 + state.age * 0.32);
+        for (const o of host.items) {
+          if (o === held || o.mergeKey === held.mergeKey || !treasure(o) || o.body.weatherLocked || o.body.pileDrive) continue;
+          const x = o.body.position.x - p.x, y = o.body.position.y - p.y;
+          const front = x * u + y * v, side = y * u - x * v;
+          const width = r + ITEMS[o.type].size;
+          if (front < -r * 0.65 || front > Math.min(d + 10, width + 76) || Math.abs(side) > width + 24) continue;
+          const gain = Math.min(1, (width + 76 - front) / 65, (width + 24 - Math.abs(side)) / 34);
+          const sign = Math.abs(side) > 6 ? Math.sign(side) : Math.abs(u) > 0.5 ? -Math.sign(u) : o.body.id % 2 ? 1 : -1;
+          const spread = sign * gain * (210 * power + state.pulse * 60);
+          const lift = gain * (85 * power + 25 * state.pulse);
+          this.drive(o, u * lift - v * spread, v * lift + u * spread - Math.abs(u) * lift, false);
+        }
+      }
+    }
+    finishPull() {
+      for (const i of this.driven) i.body.pileDrive = void 0;
+      this.driven.length = 0;
+    }
+    update(host, dt, worldDt, burst) {
+      this.clock += dt;
+      const g = this.fx.clear();
+      if (this.ice.size) this.frost(host, dt, burst);
+      for (const i of this.charged) if (!host.items.has(i)) this.charged.delete(i);
+      this.electrify(host);
+      this.sparks(dt);
+      const held = host.draggingItem;
+      if (held !== this.source || !held || !this.charged.has(held) || held.body.weatherLocked || !treasure(held)) this.releasePull();
+      if (!this.chargeCount) return;
+      for (const i of this.charged) {
+        const p = i.body.position, r = ITEMS[i.type].size + 2;
+        const color = 6348543;
+        const a = this.clock * 4 + i.body.id;
+        g.circle(p.x, p.y, r).stroke({ color, width: 6, alpha: 0.19 + 0.09 * Math.sin(a * 2) }).circle(p.x, p.y, r).stroke({ color, width: 1.6, alpha: 0.92 });
+        for (let j = 0; j < 3; j++) {
+          const angle = a + j * 2.094, x = Math.cos(angle), y = Math.sin(angle);
+          g.moveTo(p.x + r * x, p.y + r * y).lineTo(p.x + (r + 4) * x - 3 * y, p.y + (r + 4) * y + 3 * x).lineTo(p.x + (r + 8) * x, p.y + (r + 8) * y).stroke({ color: 14286847, width: 1.6 });
+        }
+      }
+      if (!held || !this.charged.has(held) || !treasure(held) || held.body.weatherLocked) return;
+      this.source = held;
+      const target = held.body.position;
+      const cup = host.cupOrigin;
+      g.circle(cup.x, cup.y, 9).stroke({ color: 7925247, width: 3, alpha: 0.65 });
+      if (Math.hypot(cup.x - target.x, cup.y - target.y) > 14) this.arc(cup, target, 11862015);
+      for (const i of host.items) {
+        if (i === held || !treasure(i) || i.mergeKey !== held.mergeKey) continue;
+        const b = i.body, p = b.position;
+        const ice = this.ice.get(i);
+        if (ice) {
+          this.arc(p, target, 6875903);
+          ice.damage += worldDt / 1.5;
+          if (ice.damage < 1 - 1e-8) continue;
+          this.breakIce(i, burst);
+        }
+        this.pull(i, held, worldDt);
+      }
+    }
+  }
+
   const CAULDRON_FLOOR_RAISE_PX = 20;
   function createCauldronLevel() {
     const cx = GAME_W * 0.5;
     const bottomWallHeight = WALL_W + CAULDRON_FLOOR_RAISE_PX;
     const floor = GAME_H - bottomWallHeight + FLOOR_LIT_PLANE_H * 0.5;
-    const baseItems = [];
-    const place = (type, x, yBottom) => {
-      const b = getTreasureShapeBounds(type);
-      baseItems.push({ type, x, y: yBottom - b.maxY, positionIsCenter: true });
-      return yBottom - b.height;
-    };
-    const leftY = place(ItemType.GOLD_BAR, cx - 92, floor);
-    place(ItemType.GEM_BLUE, cx - 50, floor);
-    place(ItemType.BAG_SMALL, cx - 92, leftY - 4);
-    const rightY = place(ItemType.GOLD_BAR, cx + 92, floor);
-    place(ItemType.GEM_BLUE, cx + 50, floor);
-    place(ItemType.BAG_SMALL, cx + 92, rightY - 4);
     return {
       id: 901,
       name: "Cauldron Survival",
@@ -122724,7 +124117,7 @@ ${message}`;
       preserveLayout: true,
       disableAutoComplements: true,
       ledges: [],
-      baseItems,
+      baseItems: [],
       randomFill: {
         enabled: false,
         extraSeeds: 0,
@@ -122742,11 +124135,22 @@ ${message}`;
   const CAULDRON_SEED_VALUE = 2;
   const CAULDRON_MAX_CUP_RANK = 6;
   const OVERFLOW_LINE_Y = WALL_W + 124;
-  const OVERFLOW_GRACE_SEC = 3;
+  const OVERFLOW_GRACE_SEC = 10;
   const NEW_ITEM_IMMUNITY_SEC = 1.9;
   const TELEGRAPH_LEAD_SEC = 0.95;
   const BURST_STEP_SEC = 0.22;
   const EARLY_DROP_SEED_BEAT_SEC = 0.48;
+  const MAGNET_CHARGE_SEC = 18;
+  const VORTEX_RADIUS = 90;
+  const MAGNET_RADIUS = 260;
+  const VORTEX_INSET = 80;
+  function vortexInset(distance) {
+    const blend = 24;
+    const gap = VORTEX_INSET - distance;
+    if (gap >= blend) return gap;
+    if (gap <= -blend) return 0;
+    return (gap + blend) ** 2 / (4 * blend);
+  }
   const MAGNET_SLOWMO_SCALE = 0.38;
   const HOURGLASS_SLOWMO_SCALE = 0.36;
   const WHEEL_ICE_FREEZE_SEC = 14;
@@ -122754,6 +124158,16 @@ ${message}`;
   const RUSH_EVERY_N_WAVES = 5;
   const RUSH_DURATION_SEC = 14;
   const RUSH_RAIN_INTERVAL_SEC = 0.72;
+  const RUSH_MAX_SAFE_SEC = 4;
+  const RUSH_LANE_COUNT = 5;
+  function shuffledLanes(count) {
+    const lanes = Array.from({ length: count }, (_, idx) => idx);
+    for (let i = lanes.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+    }
+    return lanes;
+  }
   const WHEEL_MAX_SAFE_ENERGY = 1.8;
   const BEST_TIME_STORAGE_KEY = "pigeon_cauldron_best_sec_v1";
   const CUP_CUTSCENE_SECONDS = 2.2;
@@ -122881,6 +124295,7 @@ ${message}`;
     _burstQueue = [];
     _burstStepTimer = 0;
     _plannedWave = [];
+    _largestMerge = 0;
     _mergesCount = 0;
     _cascadesCount = 0;
     _overflowTimer = 0;
@@ -122899,7 +124314,7 @@ ${message}`;
     _telegraphLabels = [];
     _dropMechGfx = new Graphics();
     _dropMechTimer = 0;
-    _dropMechGearAngle = 0;
+    _debrisTime = 0;
     _dropMechActive = false;
     _overflowLabel;
     _warning = parchment("strip", GAME_W / 2, OVERFLOW_LINE_Y - 22, 202, 51);
@@ -122915,6 +124330,7 @@ ${message}`;
     _cupBarText;
     _barRippleGfx = new Graphics();
     _notice = new PigeonNotice();
+    _paper = new Container();
     _comboCallouts;
     _tutorialUiLayer = new Container();
     _tutorial;
@@ -122928,8 +124344,10 @@ ${message}`;
     _pauseMenuOpen = false;
     _hudPauseTxt;
     _onKeyDownBound = null;
-    _seedMagnets = [];
-    _iceRelics = [];
+    _magnets = [];
+    _threadLeft = 0;
+    _dragRelics = [];
+    _wheelFlights = [];
     _wheelFreezeTimer = 0;
     _wheelIceShake = 0;
     _wheelIceOverlay;
@@ -122945,6 +124363,9 @@ ${message}`;
     _heat = 0;
     get cupHeat() {
       return this.isActive && !this._deathTriggered ? this._heat : 0;
+    }
+    get lastStandRank() {
+      return this._lastStandLevel;
     }
     get lastStandBonus() {
       return pullBonus(this._lastStandLevel, this.cupHeat);
@@ -123104,9 +124525,16 @@ ${message}`;
     _wheelSlots = [];
     _wheelFallLayer;
     _fallingMarks = [];
+    weather = new CauldronWeather();
+    eventKind = "gold";
+    eventDuration = RUSH_DURATION_SEC;
     _rushTimer = 0;
     _rushWaveTimer = 0;
+    _rushSeedTimer = 0;
+    _rushSafeTime = 0;
     _rushDropsCount = 0;
+    _rushLanes = [];
+    _lastRushLane = -1;
     _displayedEarlyDropBonus = 0;
     _wheelFrameTintMode = "normal";
     _dropModeBtnEl = null;
@@ -123137,11 +124565,11 @@ ${message}`;
     get isLevelUpPaused() {
       return this.isPaused;
     }
-    get isHoldingSeedMagnet() {
+    get isHoldingMagnet() {
       if (!this.isActive || this._deathTriggered || this._host.isDeadOrEnded) return false;
       const drag = this._host.draggingItem;
-      if (!drag || this._seedMagnets.length === 0) return false;
-      for (const m of this._seedMagnets) {
+      if (!drag || this._magnets.length === 0) return false;
+      for (const m of this._magnets) {
         if (m.item === drag) return true;
       }
       return false;
@@ -123151,6 +124579,10 @@ ${message}`;
     }
     constructor(host) {
       this._host = host;
+      void Assets.load(TUTORIAL_SCROLLS.gold_magnet.iconPath).then((tex) => {
+        this._vortexTexture = tex;
+      }).catch(() => {
+      });
       this._overflowLabel = new Text({
         text: "",
         style: {
@@ -123164,9 +124596,10 @@ ${message}`;
       this._warning.visible = false;
       this._warning.eventMode = "none";
       this._overflowLabel.position.set(GAME_W * 0.5, OVERFLOW_LINE_Y - 22);
-      this._worldOverlay.addChild(this._slowMoVignette, this._dangerLineGfx, this._telegraphGfx, this._dropMechGfx, this._warning, this._overflowLabel);
+      this._worldOverlay.addChild(this._slowMoVignette, this.weather.fx, this._dangerLineGfx, this._telegraphGfx, this._dropMechGfx, this._warning, this._overflowLabel);
       this._comboCallouts = new CauldronComboCallouts(OVERFLOW_LINE_Y + 53);
-      this._worldOverlay.addChild(this._decreeFlash, this._reserveBadge, this._badge, this._comboCallouts.worldLayer);
+      this._paper.eventMode = "none";
+      this._worldOverlay.addChild(this._paper, this._decreeFlash, this._reserveBadge, this._badge, this._comboCallouts.worldLayer);
       this._tutorialUiLayer.eventMode = "passive";
       this._tutorial = new CauldronTutorial(
         {
@@ -123176,9 +124609,10 @@ ${message}`;
           get caesarPos() {
             return host.caesarPos;
           },
+          dropManual: () => this._dropPaper(new Point(GAME_W / 2, GAME_H / 2), this._tutorialUiLayer),
           isItemKindOnField: (id) => {
-            if (id === "seed_magnet") return this._seedMagnets.length > 0;
-            if (id === "ice_freeze") return this._iceRelics.length > 0;
+            if (id === "seed_magnet" || id === "gold_magnet") return this._magnets.some((m) => m.item.customRelicKind === id);
+            if (id === "ice_freeze" || id === "ariadne") return this._dragRelics.some((r) => r.customRelicKind === id);
             if (id === "action_wheel" || id === "early_drop" || id === "gold_rush" || id === "cup_max") return false;
             for (const it of this._host.items) {
               if (it.specialKind === id) return true;
@@ -123200,6 +124634,12 @@ ${message}`;
             for (const s of spots) {
               const seed = this._host.spawnCauldronSeedAt(s.x, s.y);
               this._itemSpawnTime.set(seed, -10);
+            }
+          },
+          spawnProloguePair: () => {
+            for (const x of [GAME_W * 0.5 - 92, GAME_W * 0.5 + 92]) {
+              const item = this._host.spawnCauldronItem(ItemType.GOLD_BAR, x);
+              this._itemSpawnTime.set(item, this._elapsed);
             }
           },
           onEarlyDropStepEntered: () => {
@@ -123267,6 +124707,7 @@ ${message}`;
       this._hudAvatarContainer.addChild(avatarBg, avatarMask, avatarSprite, avatarRim);
       void Assets.load("./assets/caesar_spine/images/stand_hires.png").then((tex) => {
         if (!this._hudAvatarSprite || this._hudAvatarSprite.destroyed) return;
+        tex.source.autoGenerateMipmaps = true;
         this._hudAvatarSprite.texture = tex;
         const scale = 34 / Math.max(1, tex.width * 0.56);
         this._hudAvatarSprite.scale.set(scale);
@@ -123542,10 +124983,81 @@ ${message}`;
     _isRushStep(step) {
       return step > 0 && step % RUSH_EVERY_N_WAVES === 0;
     }
-    _startTimerRush() {
-      this._rushTimer = RUSH_DURATION_SEC;
-      this._rushWaveTimer = 0.55;
+    burstIce = (x, y) => {
+      this._spawnIceShatterShards({ x, y });
+      wheelAudio.playIceShatter();
+    };
+    forgetTreasure(i) {
+      this.weather.remove(i);
+    }
+    consumeCharge(a, b) {
+      const charged = this.weather.isCharged(a) || this.weather.isCharged(b);
+      this.weather.breakIce(a, this.burstIce);
+      this.weather.breakIce(b, this.burstIce);
+      return charged;
+    }
+    relayCharge(i) {
+      this.weather.relay(i);
+    }
+    preserveRemainder(i, outputs) {
+      if (!this.weather.isCharged(i)) return false;
+      const target = [...outputs].find((o) => this._host.items.has(o) && o.type <= ItemType.GEM_RED);
+      if (!target) return true;
+      this.weather.relay(target);
+      return false;
+    }
+    groundCharge(x, y) {
+      this.weather.ground(x, y);
+      this._showToast(tr("ЗАЗЕМЛЕНИЕ • СЕМЕЧКИ ×2", "GROUNDED • SEEDS ×2"), 9760511, 1.25);
+    }
+    get stormMobility() {
+      return this.isActive ? this.weather.mobility : 1;
+    }
+    get stormShake() {
+      return this.isActive ? this.weather.shake : 0;
+    }
+    prepareMagneticPull() {
+      this.weather.preparePull(this._host);
+    }
+    finishMagneticPull() {
+      this.weather.finishPull();
+    }
+    releaseMagneticPull() {
+      this.weather.releasePull();
+    }
+    _startTimerRush(kind = weatherAt(this._wheelEmitted, RUSH_EVERY_N_WAVES)) {
+      this.weather.stopSnow();
+      this.eventKind = kind;
+      if (this.eventKind === "frost") {
+        this.weather.beginFrost(this._host);
+        if (this.weather.frozenCount) {
+          wheelAudio.playIceFreeze();
+          this._showToast(tr("ВЕЧНАЯ МЕРЗЛОТА\nТЯНИ ДО ХРУСТА ИЛИ ПОДНЕСИ ПАРУ", "PERMAFROST\nPULL TO BREAK ICE OR MATCH A PAIR"), 9760511, 3);
+        }
+        return;
+      }
+      if (this.eventKind === "storm") {
+        this.weather.beginStorm(this._host);
+        let missing = 3 - this.weather.chargeCount;
+        for (const drop of this._burstQueue) {
+          if (!missing) break;
+          if (drop.magnet || drop.relic || drop.specialKind || drop.type > ItemType.GEM_RED) continue;
+          drop.stormStrike = true;
+          missing--;
+        }
+        if (missing < 3) {
+          this._showToast(tr("МАГНИТНАЯ БУРЯ\nДОВЕДИ ЗАРЯД ДО СЕМЕЧЕК", "MAGNETIC STORM\nMERGE CHARGES DOWN TO SEEDS"), 9760511, 3);
+        }
+        return;
+      }
+      this.eventDuration = RUSH_DURATION_SEC;
+      this._rushTimer = this.eventDuration;
+      this._overflowTimer = 0;
+      this._rushSafeTime = 0;
+      this._rushSeedTimer = this._rushWaveTimer = 0.55;
       this._rushDropsCount = 0;
+      this._rushLanes = [];
+      this._lastRushLane = -1;
       this._wheelProgress = 0;
       this._wheelTickMark = Math.floor(this._wheelEmitted * 4);
       this._pendingWheelRollback = null;
@@ -123553,7 +125065,7 @@ ${message}`;
       this._wheelLastDrag = null;
       this._burstQueue = [];
       this._burstStepTimer = 0;
-      this._planNextWave(1);
+      this._planRainDrop();
       this._telegraphShown = true;
       this._host.triggerScreenShake(4.2, 0.22);
       playVesselSeedChime(3);
@@ -123726,14 +125238,20 @@ ${message}`;
           this._rushBanner.visible = true;
           const rushW = GAME_W - 40;
           const rushH = 40;
-          const frac = Math.max(0, Math.min(1, this._rushTimer / RUSH_DURATION_SEC));
+          const frac = Math.max(0, Math.min(1, this._rushTimer / this.eventDuration));
           const pulse = 0.5 + 0.5 * Math.sin(this._elapsed * 14);
           this._rushBannerBg.clear().roundRect(0, 0, rushW, rushH, 8).fill({ color: 4134410, alpha: 0.98 });
-          if (frac > 0.01) {
-            this._rushBannerBg.roundRect(2, 2, Math.max(8, (rushW - 4) * frac), rushH - 4, 6).fill({ color: 12075798, alpha: 0.9 });
+          const filled = (rushW - 4) * frac;
+          const safe = Math.min(filled, (rushW - 4) * this._rushSafeTime / this.eventDuration);
+          if (filled > safe) {
+            this._rushBannerBg.roundRect(2, 2, filled, rushH - 4, Math.min(6, filled / 2)).fill({ color: 12075798, alpha: 0.9 });
+          }
+          if (safe > 0) {
+            const left = 2 + filled - safe;
+            this._rushBannerBg.roundRect(left, 2, safe, rushH - 4, Math.min(6, safe / 2)).fill({ color: ROLLBACK_GLOW, alpha: 0.86 }).roundRect(left, 2, safe, rushH - 4, Math.min(6, safe / 2)).stroke({ color: 14745592, width: 1.4, alpha: 0.7 + pulse * 0.3 });
           }
           this._rushBannerBg.roundRect(0, 0, rushW, rushH, 8).stroke({ color: pulse > 0.5 ? 16770180 : 16747586, width: 2.4 });
-          this._rushBannerSub.text = this._wheelFreezeTimer > 0 ? tr("СБРОС ЗАМОРОЖЕН • ВРЕМЯ ИДЁТ", "DROPS FROZEN • TIMER RUNNING") : tr("ХОДЫ НЕ КРУТЯТ КОЛЕСО — СПЕШИ!", "MOVES DON'T TRIGGER DROPS — ACT FAST!");
+          this._rushBannerSub.text = this._wheelFreezeTimer > 0 ? tr("СБРОС ЗАМОРОЖЕН • ВРЕМЯ ИДЁТ", "DROPS FROZEN • TIMER RUNNING") : tr("СВОБОДНЫЕ ХОДЫ • НЕТ ПЕРЕПОЛНЕНИЯ", "FREE MOVES • NO OVERFLOW");
           this._rushBannerTitle.text = tr(`⚡ ЛИХОРАДКА  ${this._rushTimer.toFixed(1)}с`, `⚡ GOLD RUSH  ${this._rushTimer.toFixed(1)}s`);
         }
         return;
@@ -123889,6 +125407,12 @@ ${message}`;
       }
     }
     /** Плавная кривая платы Колеса: мягкий старт (0.45× на волнах 0–2), выход на 1.0× к 10-й и до 1.2× на поздних */
+    /** A resisted wing beat costs a fixed tenth, independent of wave difficulty. */
+    onHerculesBeat() {
+      if (!this.isActive || this._deathTriggered || this._dropMode !== "wheel" || this._rushTimer > 0 || this._burstQueue.length || this._wheelFreezeTimer > 0) return;
+      this._wheelProgress += 0.1 * (this._host.magicPauseSeconds > 0 ? HOURGLASS_SLOWMO_SCALE : 1);
+      if (Math.abs(1 - this._wheelProgress) < 1e-12) this._wheelProgress = 1;
+    }
     _getWheelCostMult() {
       const w = this._wheelEmitted;
       if (w <= 2) return 0.45;
@@ -123896,70 +125420,49 @@ ${message}`;
       return Math.min(1.2, 1 + (w - 10) / 10 * 0.2);
     }
     _engageDropMechanism(fromButton) {
-      this._dropMechActive = true;
-      this._dropMechTimer = fromButton ? 0.55 : 0.38;
-      structureAudio.playPlatePress();
-      structureAudio.updateTrapMechanism(true, fromButton ? 0.78 : 0.58);
+      this._startCeilingFall(fromButton);
       this._host.triggerScreenShake(fromButton ? 2.4 : 1.5, fromButton ? 0.16 : 0.11);
     }
-    _updateDropMechanism(dtSeconds) {
-      const busy = this._burstQueue.length > 0 || this._dropMechTimer > 0;
-      if (this._dropMechTimer > 0) {
-        this._dropMechTimer = Math.max(0, this._dropMechTimer - dtSeconds);
-      }
-      if (busy) {
-        this._dropMechGearAngle += dtSeconds * (this._burstQueue.length > 0 ? 5.2 : 3.4);
-        if (!this._dropMechActive) {
-          this._dropMechActive = true;
-          structureAudio.updateTrapMechanism(true, 0.55);
-        }
-      } else if (this._dropMechActive) {
-        this._dropMechActive = false;
-        structureAudio.updateTrapMechanism(false);
-      }
-      this._drawDropMechanism(busy);
+    _startCeilingFall(fromButton) {
+      this._dropMechActive = true;
+      this._dropMechTimer = fromButton ? 0.55 : 0.38;
+      this._debrisTime = 0;
+      structureAudio.playCeilingFall(fromButton);
     }
-    _drawDropMechanism(busy) {
+    _updateDropMechanism(dtSeconds) {
+      const dropping = this._burstQueue.length > 0;
+      if (dropping && !this._dropMechActive) this._startCeilingFall(false);
+      if (!this._dropMechActive) return;
       const g = this._dropMechGfx;
       g.clear();
-      if (!this.isActive) return;
-      const topY = WALL_W;
-      const barW = GAME_W - WALL_W * 2 - 24;
-      const barX = WALL_W + 12;
-      const activeAlpha = busy ? 1 : 0.45;
-      const glowColor = busy ? 16738085 : 13146701;
-      g.roundRect(barX, topY - 4, barW, 8, 3).fill({ color: 3877410, alpha: 0.92 }).stroke({ color: glowColor, width: busy ? 1.8 : 1.1, alpha: activeAlpha });
-      if (busy) {
-        const pulse = 0.55 + 0.45 * Math.sin(this._elapsed * 16);
-        g.roundRect(barX + 4, topY - 2, barW - 8, 4, 2).fill({ color: 16743209, alpha: 0.55 + pulse * 0.4 });
+      const t = this._debrisTime += dtSeconds;
+      this._dropMechTimer -= dtSeconds;
+      if (!dropping && this._dropMechTimer < -0.9) {
+        this._dropMechActive = false;
+        return;
       }
-      const gearPositions = [WALL_W + 22, GAME_W - WALL_W - 22];
-      for (let gi = 0; gi < gearPositions.length; gi++) {
-        const gx = gearPositions[gi];
-        const gy = topY + 2;
-        const dir = gi === 0 ? 1 : -1;
-        const ang = this._dropMechGearAngle * dir;
-        const rOuter = 11;
-        const rInner = 7.5;
-        const teeth = 8;
-        const pts = [];
-        for (let t = 0; t < teeth * 2; t++) {
-          const a = ang + t * Math.PI / teeth;
-          const r = t % 2 === 0 ? rOuter : rInner;
-          pts.push(gx + Math.cos(a) * r, gy + Math.sin(a) * r);
+      for (let i = 0; i < 32; i++) {
+        const elapsed = t - i * 17 % 32 * 0.011;
+        if (elapsed < 0) continue;
+        const cycle = Math.floor(elapsed / 0.9);
+        const age = elapsed - cycle * 0.9;
+        if (!dropping && age < -this._dropMechTimer) continue;
+        const seed = i * 73 + cycle * 31 + this._wheelEmitted * 13;
+        const origin = WALL_W + 8 + seed % 89 / 88 * (PLAY_W - 16);
+        const x = origin + Math.sin(seed) * age * 14;
+        const y = WALL_W + age * age * (170 + seed % 120);
+        const alpha = 1 - (age / 0.9) ** 2;
+        if (i % 3 === 0) {
+          const dy = WALL_W + age * 46 + age * age * 28;
+          g.circle(x, dy, 3 + age * 15).fill({ color: 12757645, alpha: 0.14 * alpha });
+          g.circle(x + 4, dy - 2, 2 + age * 9).fill({ color: 14600363, alpha: 0.1 * alpha });
         }
-        g.poly(pts).fill({ color: busy ? 12088883 : 7031853, alpha: 0.94 }).stroke({ color: busy ? 16770180 : 13146701, width: 1.4, alpha: activeAlpha });
-        g.circle(gx, gy, 3.2).fill({ color: 2364942, alpha: 0.95 });
-      }
-      if (busy) {
-        const openOffset = this._burstQueue.length > 0 ? 14 : 8;
-        const flash = 0.5 + 0.5 * Math.sin(this._elapsed * 14);
-        for (const drop of this._burstQueue) {
-          const x = drop.x;
-          g.roundRect(x - openOffset - 12, topY - 1, 12, 6, 2).fill({ color: 6045993, alpha: 0.95 }).stroke({ color: 16762967, width: 1.2, alpha: 0.85 });
-          g.roundRect(x + openOffset, topY - 1, 12, 6, 2).fill({ color: 6045993, alpha: 0.95 }).stroke({ color: 16762967, width: 1.2, alpha: 0.85 });
-          g.poly([x - 7, topY + 2, x + 7, topY + 2, x, topY + 11]).fill({ color: 16738085, alpha: 0.45 + 0.45 * flash });
+        if (i % 2 === 0) {
+          const r = 1 + seed % 5 * 0.37;
+          g.poly([x - r, y - r, x + r, y - r * 0.4, x + r * 0.6, y + r, x - r * 0.8, y + r * 0.5]).fill({ color: i % 4 ? 9599337 : 12692113, alpha });
+          g.moveTo(x - r, y - r).lineTo(x + r, y - r * 0.4).stroke({ color: 15718061, width: 0.8, alpha });
         }
+        g.circle(x + 5, y - age * 22, 0.6 + seed % 3 * 0.15).fill({ color: 14600363, alpha });
       }
     }
     _triggerWheelWaveNow() {
@@ -124000,7 +125503,9 @@ ${message}`;
       this._pendingWheelRollback = null;
       wheelAudio.cancelScheduled();
       this._wheelLastDrag = null;
+      this.weather.clear();
       this._rushTimer = 0;
+      this._rushSafeTime = 0;
       this._rushWaveTimer = 0;
       this._telegraphShown = false;
       if (this._wheelDial) this._wheelDial.visible = mode !== "timer";
@@ -124013,11 +125518,22 @@ ${message}`;
     start() {
       this.stop();
       this.isActive = true;
+      if (typeof location !== "undefined" && location.origin === "http://127.0.0.1:5199") {
+        try {
+          const key = "cauldron_domino_restored_20261226";
+          if (!localStorage.getItem(key)) {
+            if (this._host.getCascadeMode() !== "domino") this._host.setCascadeMode("domino");
+            localStorage.setItem(key, "1");
+          }
+        } catch {
+        }
+      }
       this._elapsed = 0;
       this._waveNumber = 0;
       this._waveTimer = 0.85;
       this._burstQueue = [];
       this._burstStepTimer = 0;
+      this._largestMerge = 0;
       this._mergesCount = 0;
       this._cascadesCount = 0;
       this._overflowTimer = 0;
@@ -124032,7 +125548,9 @@ ${message}`;
       this._pendingWheelRollback = null;
       wheelAudio.cancelScheduled();
       this._wheelLastDrag = null;
+      this.weather.clear();
       this._rushTimer = 0;
+      this._rushSafeTime = 0;
       this._rushWaveTimer = 0;
       this._wheelFrameTintMode = "normal";
       this._clearFallingWheelMarks();
@@ -124041,6 +125559,7 @@ ${message}`;
       this._deathTriggered = false;
       this._pendingReason = "crushed";
       this._notice.reset();
+      for (const fx of this._paper.removeChildren()) fx.destroy({ children: true });
       this._rapidMergeStreak = 0;
       this._rapidMergeTimer = 0;
       this._comboCallouts.clear();
@@ -124071,8 +125590,12 @@ ${message}`;
       this._flyingSeeds = [];
       for (const ls of this._launchedDropSeeds) ls.sprite.destroy();
       this._launchedDropSeeds = [];
-      for (const ir of this._iceRelics) ir.glowGfx.destroy();
-      this._iceRelics = [];
+      for (const flight of this._wheelFlights) flight.view.destroy({ children: true });
+      this._wheelFlights = [];
+      this._dragRelics = [];
+      this.endMagicDrag();
+      this._clearVortexFriction();
+      setAriadneSeconds(this._threadLeft = 0);
       for (const sh of this._iceShards) sh.gfx.destroy();
       this._iceShards = [];
       this._wheelFreezeTimer = 0;
@@ -124083,16 +125606,13 @@ ${message}`;
       this._dropMechTimer = 0;
       this._dropMechActive = false;
       this._dropMechGfx.clear();
-      structureAudio.updateTrapMechanism(false);
+      this._debrisTime = 0;
       wheelAudio.setTimeScale(1);
       wheelAudio.setHourglassSlow(false);
-      for (const m of this._seedMagnets) m.ringGfx.destroy();
-      this._seedMagnets = [];
+      for (const m of this._magnets) m.ringGfx.destroy();
+      this._magnets = [];
       this._magnetSlowScale = 1;
       this._slowMoVignette.clear();
-      for (const item of this._host.items) {
-        this._itemSpawnTime.set(item, -10);
-      }
       this._tutorial.onRunStart();
       if (this._tutorial.isPrologueActive) {
         this._plannedWave = [];
@@ -124134,6 +125654,8 @@ ${message}`;
       this.actors.masha.removeFromParent();
       this.actors.cat.removeFromParent();
       this.actors.charge.removeFromParent();
+      for (const fx of this._paper.removeChildren()) fx.destroy({ children: true });
+      this.weather.clear();
       this._worldOverlay.parent?.removeChild(this._worldOverlay);
       this._hudRoot.parent?.removeChild(this._hudRoot);
       this._clearGameOverOverlay();
@@ -124141,8 +125663,12 @@ ${message}`;
       this._clearFallingWheelMarks();
       for (const ls of this._launchedDropSeeds) ls.sprite.destroy();
       this._launchedDropSeeds = [];
-      for (const ir of this._iceRelics) ir.glowGfx.destroy();
-      this._iceRelics = [];
+      for (const flight of this._wheelFlights) flight.view.destroy({ children: true });
+      this._wheelFlights = [];
+      this._dragRelics = [];
+      this.endMagicDrag();
+      this._clearVortexFriction();
+      setAriadneSeconds(this._threadLeft = 0);
       for (const sh of this._iceShards) sh.gfx.destroy();
       this._iceShards = [];
       this._wheelFreezeTimer = 0;
@@ -124153,7 +125679,7 @@ ${message}`;
       this._dropMechTimer = 0;
       this._dropMechActive = false;
       this._dropMechGfx.clear();
-      structureAudio.updateTrapMechanism(false);
+      this._debrisTime = 0;
       wheelAudio.setTimeScale(1);
       wheelAudio.setHourglassSlow(false);
     }
@@ -124162,6 +125688,7 @@ ${message}`;
       const wasPrologue = this._tutorial.isPrologueActive;
       this._tutorial.onMerge();
       this._mergesCount++;
+      this._largestMerge = Math.max(this._largestMerge, 2);
       this.actors.celebrate(cascade);
       if (byDecree) return;
       if (cascade) {
@@ -124194,9 +125721,30 @@ ${message}`;
       if (!this.isActive || this._deathTriggered) return;
       this._comboCallouts.spawnCascadeStep(chainCount, x, y);
     }
-    onCascadeFinish(chainCount, bonusSeeds, x, y, sourceType, mode) {
+    onCascadeFinish(chainCount, bonusSeeds, x, y, sourceType, mode, initialSize) {
       if (!this.isActive || this._deathTriggered) return;
+      this._largestMerge = Math.max(this._largestMerge, initialSize);
       if (chainCount >= 2) this.actors.celebrate(true);
+      if (this._rushTimer > 0 && chainCount >= 3) {
+        const seconds = Math.min(RUSH_MAX_SAFE_SEC, chainCount - 2);
+        const duration = Math.min(0.42, this._rushTimer * 0.5);
+        const px = (GAME_W - 44) / this.eventDuration;
+        const remaining = Math.max(0, this._rushTimer - duration);
+        const width = Math.min(seconds, remaining) * px;
+        this._wheelMagicFx.spawnTransfer("rollback", x, y, {
+          duration,
+          count: 6 + seconds * 2,
+          burstPop: mode === "wave_collapse",
+          target: {
+            x: this._rushBanner.x + 2 + remaining * px - width,
+            y: this._wheelDial.y + this._rushBanner.y + 20,
+            width
+          },
+          onFirstImpact: () => {
+            this._rushSafeTime = Math.min(this._rushTimer, RUSH_MAX_SAFE_SEC, this._rushSafeTime + seconds);
+          }
+        });
+      }
       let wheelNote;
       if (this._dropMode === "wheel" && chainCount >= 2 && this._rushTimer <= 0) {
         const mass = sourceType !== void 0 ? ITEMS[sourceType]?.physics?.mass ?? 24 : 24;
@@ -124237,7 +125785,7 @@ ${message}`;
           });
         }
       }
-      this._comboCallouts.showCascadePraise(chainCount, bonusSeeds, wheelNote);
+      if (this._rushTimer <= 0) this._comboCallouts.showCascadePraise(chainCount, bonusSeeds, wheelNote);
       if (chainCount >= 4) {
         this._host.triggerScreenShake(Math.min(7, 2.5 + chainCount * 0.7), 0.18);
       }
@@ -124394,6 +125942,25 @@ ${message}`;
         return;
       }
       this._tutorial.update(dtSeconds);
+      for (let i = this._paper.children.length - 1; i >= 0; i--) {
+        this._paper.children[i].update(dtSeconds * this._magnetSlowScale);
+      }
+      for (const item of this._host.items) {
+        if (!item.isPaper || item.merging) continue;
+        const loads = [];
+        item.paperPressureSeconds = paperPressure(
+          item.body,
+          this._host.cauldronWorld,
+          item.paperPressureSeconds,
+          dtSeconds * this._magnetSlowScale,
+          loads
+        );
+        if (item.paperPressureSeconds >= PAPER_CRUSH_SECONDS) {
+          this._paper.addChild(new FallingNotice(item.body, loads));
+          item.merging = true;
+          this._host.removeItem(item);
+        }
+      }
       this.actors.update(
         dtSeconds,
         this._host.totalSeeds,
@@ -124411,7 +125978,7 @@ ${message}`;
         return;
       }
       const pauseRem = this._host.magicPauseSeconds;
-      const magnetTarget = this.isHoldingSeedMagnet ? MAGNET_SLOWMO_SCALE : 1;
+      const magnetTarget = this.isHoldingMagnet ? MAGNET_SLOWMO_SCALE : 1;
       const hourglassTarget = pauseRem > 0 ? HOURGLASS_SLOWMO_SCALE : 1;
       const targetSlowScale = Math.min(magnetTarget, hourglassTarget);
       const blend = Math.min(1, dtSeconds * MAGNET_SLOWMO_BLEND_SPEED);
@@ -124429,8 +125996,9 @@ ${message}`;
       }
       this._magnetWheelFxCooldown = Math.max(0, this._magnetWheelFxCooldown - dtSeconds);
       this._updateFlyingSeeds(dtSeconds);
-      this._updateSeedMagnets(dtSeconds);
-      this._updateIceRelics(dtSeconds);
+      this._updateMagnets(dtSeconds);
+      this._updateDragRelics(dtSeconds);
+      this.weather.update(this._host, dtSeconds, worldDt, this.burstIce);
       this._updateIceShards(dtSeconds);
       const iceAtFrameStart = this._wheelFreezeTimer > 0;
       if (this._wheelFreezeTimer > 0) {
@@ -124460,33 +126028,31 @@ ${message}`;
       const hourglassWheelMult = pauseRem > 0 ? HOURGLASS_SLOWMO_SCALE : 1;
       const waveSpeedMult = this._burialBreatherTimer > 0 || wheelFrozen ? 0 : crushWarn > 0.25 ? 0.12 : isBuried ? 0.3 : 1;
       const waveDt = worldDt * waveSpeedMult;
-      if (this._dropMode === "wheel") {
+      if (this._dropMode === "wheel" || this._rushTimer > 0) {
         if (this._wheelDial) this._wheelDial.visible = true;
         this._updateWheelButtonVisual();
         this._updateWheelFrameStyle();
         if (!wheelFrozen || this._rushTimer > 0) {
           if (this._rushTimer > 0) {
+            const safeDt = Math.min(this._rushSafeTime, worldDt);
+            this._rushSafeTime -= safeDt;
             this._rushTimer = Math.max(0, this._rushTimer - worldDt);
             this._wheelLastDrag = null;
             if (iceAtFrameStart) {
               this._telegraphShown = false;
             } else if (waveDt > 0) {
-              this._rushWaveTimer -= waveDt;
-              this._telegraphShown = this._rushWaveTimer <= 0.58;
+              this._rushSeedTimer -= waveDt;
+              this._rushWaveTimer -= (worldDt - safeDt) * waveSpeedMult;
+              this._telegraphShown = this._rushSafeTime <= 0 && this._rushWaveTimer <= 0.58;
               if (this._rushWaveTimer <= 0) {
-                const drop = this._plannedWave[0];
-                if (drop) {
-                  const spawned = drop.isSeedMagnet ? this._spawnSeedMagnet(drop.x) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
-                  if (drop.specialKind) this._tutorial.notifyDiscovery(drop.specialKind);
-                  this._itemSpawnTime.set(spawned, this._elapsed);
-                }
-                this._rushDropsCount++;
-                if (this._rushDropsCount % 2 === 1) {
-                  this._dropBonusSeedsFromTop(1);
-                }
+                this._emitRainCargo();
                 this._rushWaveTimer = RUSH_RAIN_INTERVAL_SEC;
-                this._planNextWave(1);
+                this._planRainDrop();
                 this._telegraphShown = true;
+              }
+              if (this._rushSeedTimer <= 0) {
+                this._dropBonusSeedsFromTop(1);
+                this._rushSeedTimer = RUSH_RAIN_INTERVAL_SEC * 2;
               }
             }
             if (this._rushTimer <= 0) {
@@ -124499,9 +126065,10 @@ ${message}`;
             this._burstStepTimer -= worldDt;
             if (this._burstStepTimer <= 0) {
               const drop = this._burstQueue.shift();
-              const spawned = drop.isSeedMagnet ? this._spawnSeedMagnet(drop.x) : drop.isIceFreeze ? this._spawnIceFreezeRelic(drop.x) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
+              const spawned = drop.magnet ? this._spawnMagnet(drop.x, drop.magnet) : drop.relic ? this._spawnDragRelic(drop.x, drop.relic) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
               if (drop.specialKind) this._tutorial.notifyDiscovery(drop.specialKind);
               this._itemSpawnTime.set(spawned, this._elapsed);
+              if (drop.stormStrike) this.weather.strike(spawned);
               this._burstStepTimer = BURST_STEP_SEC;
               if (this._burstQueue.length === 0) {
                 this._planNextWave();
@@ -124510,14 +126077,14 @@ ${message}`;
             this._wheelLastDrag = null;
           } else {
             const dragging = this._host.draggingItem;
-            if (dragging && dragging.type !== ItemType.SEED) {
+            if (dragging && !dragging.body.weatherLocked && dragging.type !== ItemType.SEED) {
               if (this._wheelLastDrag && this._wheelLastDrag.item === dragging) {
                 const rawDist = Math.hypot(
                   dragging.x - this._wheelLastDrag.x,
                   dragging.y - this._wheelLastDrag.y
                 );
                 if (rawDist >= 0.8) {
-                  const clampedDist = wheelDragDistance(rawDist, dragging.specialKind);
+                  const clampedDist = wheelDragDistance(rawDist, dragging.isSpecialArtifact);
                   this._wheelProgress += clampedDist / Math.max(40, this._wheelStepPx) * hourglassWheelMult * this._getWheelCostMult();
                 }
               }
@@ -124592,9 +126159,10 @@ ${message}`;
             this._burstStepTimer -= waveDt;
             if (this._burstStepTimer <= 0) {
               const drop = this._burstQueue.shift();
-              const spawned = drop.isSeedMagnet ? this._spawnSeedMagnet(drop.x) : drop.isIceFreeze ? this._spawnIceFreezeRelic(drop.x) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
+              const spawned = drop.magnet ? this._spawnMagnet(drop.x, drop.magnet) : drop.relic ? this._spawnDragRelic(drop.x, drop.relic) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
               if (drop.specialKind) this._tutorial.notifyDiscovery(drop.specialKind);
               this._itemSpawnTime.set(spawned, this._elapsed);
+              if (drop.stormStrike) this.weather.strike(spawned);
               this._burstStepTimer = BURST_STEP_SEC;
               if (this._burstQueue.length === 0) {
                 this._waveTimer = this._getWaveInterval();
@@ -124650,7 +126218,8 @@ ${message}`;
         }
       }
       this._heat = approachHeat(this._heat, pileHeat(pileTop, floor, OVERFLOW_LINE_Y), worldDt);
-      if (isOverflowing && pauseRem <= 0) {
+      if (this._rushTimer > 0) this._overflowTimer = 0;
+      else if (isOverflowing && pauseRem <= 0) {
         this._overflowTimer += worldDt;
         if (this._overflowTimer >= OVERFLOW_GRACE_SEC) {
           this._deathTriggered = true;
@@ -124670,7 +126239,9 @@ ${message}`;
       this._comboCallouts.update(dtSeconds);
       this._updateLaunchedDropSeeds(dtSeconds);
       this._wheelMagicFx.update(dtSeconds, Boolean(this._wheelDial?.visible && this._rushTimer <= 0));
-      this._notice.update(dtSeconds, this._overflowLabel.visible || this._tutorial.isPrologueActive);
+      if (this._notice.update(dtSeconds, this._overflowLabel.visible || this._tutorial.isPrologueActive)) {
+        this._dropPaper(this._notice.position, this._hudRoot);
+      }
       this._refreshHud();
     }
     showGameOver(reason) {
@@ -124709,7 +126280,7 @@ ${message}`;
       title.position.set(GAME_W * 0.5, cardY + 24);
       root.addChild(title);
       const subtitle = new Text({
-        text: finalReason === "overflow" ? tr("Куча была выше красной линии 3 секунды", "The pile held above the red line for 3s") : tr("Цезаря придавило сокровищами", "Caesar was pinned under heavy treasure"),
+        text: finalReason === "overflow" ? tr(`Переполнение длилось ${OVERFLOW_GRACE_SEC} с`, `Overflow lasted ${OVERFLOW_GRACE_SEC}s`) : tr("Цезаря придавило сокровищами", "Caesar was pinned under heavy treasure"),
         style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 12, fill: ink, align: "center" }
       });
       subtitle.anchor.set(0.5, 0);
@@ -124944,70 +126515,41 @@ ${message}`;
       return 3;
     }
     /** Планирует следующую мини-волну: разносит X по секторам и подбирает пары */
-    _planNextWave(overrideCount) {
+    _emitRainCargo() {
+      const drop = this._plannedWave[0];
+      if (drop) {
+        const spawned = drop.magnet ? this._spawnMagnet(drop.x, drop.magnet) : drop.relic ? this._spawnDragRelic(drop.x, drop.relic) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
+        if (drop.specialKind) this._tutorial.notifyDiscovery(drop.specialKind);
+        this._itemSpawnTime.set(spawned, this._elapsed);
+      }
+      this._rushDropsCount++;
+    }
+    _planRainDrop() {
+      if (!this._rushLanes.length) {
+        const lanes = shuffledLanes(RUSH_LANE_COUNT);
+        if (lanes[0] === this._lastRushLane) {
+          const j = 1 + Math.floor(Math.random() * (lanes.length - 1));
+          [lanes[0], lanes[j]] = [lanes[j], lanes[0]];
+        }
+        this._rushLanes = lanes;
+      }
+      this._lastRushLane = this._rushLanes.shift();
+      this._planNextWave(1, this._lastRushLane);
+    }
+    _planNextWave(overrideCount, rainLane) {
       const count = overrideCount ?? this._getWaveBurstSize();
-      const t = this._elapsed;
-      const pool = [
-        { type: ItemType.GEM_RED, weight: t < 90 ? 14 : 6 },
-        { type: ItemType.GEM_BLUE, weight: t < 120 ? 18 : 10 },
-        { type: ItemType.BAG_SMALL, weight: 20 },
-        { type: ItemType.GOLD_BAR, weight: 20 },
-        { type: ItemType.CUP_ROYAL, weight: 16 }
-      ];
-      if (t >= 30) {
-        pool.push({ type: ItemType.BAG_BIG, weight: 15 });
-        pool.push({ type: ItemType.CHEST_SMALL, weight: 13 });
-      }
-      if (t >= 80) {
-        pool.push({ type: ItemType.CROWN_GOLD, weight: 12 });
-        pool.push({ type: ItemType.AMPHORA_GOLD, weight: 10 });
-      }
-      if (t >= 140) {
-        pool.push({ type: ItemType.CHEST_ANCIENT, weight: 10 });
-      }
-      if (t >= 200) {
-        pool.push({ type: ItemType.CHEST_BIG, weight: 9 });
-      }
-      if (t >= 260) {
-        pool.push({ type: ItemType.SARCOPHAGUS, weight: 5 });
-      }
-      const allowedSet = new Set(pool.map((e) => e.type));
-      const counts = /* @__PURE__ */ new Map();
-      for (const item of this._host.items) {
-        if (allowedSet.has(item.type)) {
-          counts.set(item.type, (counts.get(item.type) ?? 0) + 1);
-        }
-      }
-      const pickType = () => {
-        const oddTypes = [...counts.entries()].filter(([, c]) => c % 2 === 1).map(([k]) => k);
-        let chosen;
-        if (oddTypes.length > 0 && Math.random() < 0.48) {
-          chosen = oddTypes[Math.floor(Math.random() * oddTypes.length)];
-        } else {
-          const totalW = pool.reduce((s, e) => s + e.weight, 0);
-          let r = Math.random() * totalW;
-          chosen = pool[0].type;
-          for (const e of pool) {
-            r -= e.weight;
-            if (r <= 0) {
-              chosen = e.type;
-              break;
-            }
-          }
-        }
-        counts.set(chosen, (counts.get(chosen) ?? 0) + 1);
-        return chosen;
-      };
+      const types = planTreasure(
+        this._elapsed,
+        count,
+        this._host.items,
+        rainLane === void 0 ? void 0 : this._rushDropsCount
+      );
       const innerPad = 28;
       const usableW = PLAY_W - innerPad * 2;
-      const stepW = usableW / count;
-      const lanes = Array.from({ length: count }, (_, idx) => idx);
-      for (let i = lanes.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
-      }
-      this._plannedWave = lanes.map((laneIdx) => {
-        const type = pickType();
+      const stepW = usableW / (rainLane === void 0 ? count : RUSH_LANE_COUNT);
+      const lanes = rainLane === void 0 ? shuffledLanes(count) : [rainLane];
+      this._plannedWave = lanes.map((laneIdx, index) => {
+        const type = types[index];
         const cfg = ITEMS[type];
         const laneCenter = WALL_W + innerPad + stepW * (laneIdx + 0.5);
         const jitter = (Math.random() - 0.5) * Math.min(26, stepW * 0.55);
@@ -125024,12 +126566,28 @@ ${message}`;
       if (nextWaveIdx >= 2 && nextWaveIdx % magicPeriod === (magicPeriod === 1 ? 0 : 2 % magicPeriod) && activeSpecials < 2 && this._plannedWave.length > 0) {
         const slotIdx = Math.floor(Math.random() * this._plannedWave.length);
         this._plannedWave[slotIdx].type = ItemType.CUP_ROYAL;
-        if (this._seedMagnets.length === 0 && Math.random() < 0.2) {
-          this._plannedWave[slotIdx].isSeedMagnet = true;
-        } else if (this._iceRelics.length === 0 && Math.random() < 0.22) {
-          this._plannedWave[slotIdx].isIceFreeze = true;
+        if (!this._threadLeft && !this._dragRelics.some((r) => r.customRelicKind === "ariadne") && Math.random() < 0.05) {
+          this._plannedWave[slotIdx].relic = "ariadne";
+        } else if (this._magnets.length === 0 && Math.random() < 0.2) {
+          this._plannedWave[slotIdx].magnet = Math.random() < 0.5 ? "gold_magnet" : "seed_magnet";
+        } else if (!this._dragRelics.some((r) => r.customRelicKind === "ice_freeze") && Math.random() < 0.22) {
+          this._plannedWave[slotIdx].relic = "ice_freeze";
         } else {
           this._plannedWave[slotIdx].specialKind = this._pickCauldronSpecial();
+        }
+      }
+      if (rainLane === void 0 && this.weather.chargeCount && Math.random() < 0.3) {
+        const pair = this.weather.missingPair(this._host.items);
+        if (pair !== void 0 && !this._plannedWave.some((d) => d.type === pair && !d.magnet && !d.relic && !d.specialKind)) {
+          const slots = this._plannedWave.filter((d) => !d.magnet && !d.relic && !d.specialKind);
+          const giants = slots.filter((d) => d.type <= ItemType.COLOSSUS_STATUE);
+          const options = pair <= ItemType.COLOSSUS_STATUE && giants.length >= 2 ? giants : slots;
+          const slot = options[Math.floor(Math.random() * options.length)];
+          if (slot) {
+            slot.type = pair;
+            const margin = WALL_W + Math.max(24, ITEMS[pair].size + 6);
+            slot.x = Math.min(GAME_W - margin, Math.max(margin, slot.x));
+          }
         }
       }
       this._telegraphShown = false;
@@ -125039,7 +126597,7 @@ ${message}`;
         { kind: "explosion", weight: 24 },
         // Бомба — встряхивает и разбрасывает завал
         { kind: "clepsydra", weight: 22 },
-        // Песочные часы — стоп сброса волн на 8с
+        // Песочные часы — замедление на 15 с
         { kind: "erase_copies", weight: 16 },
         // Стирает все копии выбранного предмета
         { kind: "janus_mask", weight: 16 },
@@ -125157,7 +126715,7 @@ ${message}`;
         pool.push({
           id: isFinalCupRank ? "cup_max" : "cup_strength",
           title: isFinalCupRank ? tr(`Сила Кубка MAX (ур. ${CAULDRON_MAX_CUP_RANK + 1})`, `Cup Power MAX (Lv. ${CAULDRON_MAX_CUP_RANK + 1})`) : tr(`Сила Кубка (ур. ${this._host.cupRank + 2})`, `Cup Power (Lv. ${this._host.cupRank + 2})`),
-          desc: isFinalCupRank ? tr("Суперсила: вместо обрыва вырывает зажатый предмет из-под завала!", "Pull trapped items free without snapping the cord!") : tr("Легче и быстрее таскать тяжёлые сундуки", "Drag heavy chests faster and more easily."),
+          desc: isFinalCupRank ? tr("Суперсила: вместо обрыва вырывает зажатый предмет из-под завала!", "Pull trapped items free without snapping the cord!") : tr("Расшатывает груз и раздвигает завал при тяге", "Rock stuck loot loose and push nearby treasure aside."),
           owned: this._host.cupRank > 0,
           apply: () => {
             const nextRank = this._host.cupRank + 1;
@@ -125192,7 +126750,7 @@ ${message}`;
         {
           id: "pigeon_breakout",
           title: tr(`Сила Геркулеса`, "Strength of Hercules"),
-          desc: tr("Голубь сильнее расталкивает завал (+50 кг к весу)", "Push through heavier piles (+50 kg)."),
+          desc: tr("Тяни голубя для прорыва. +50 кг к порогу сдавливания", "Pull to break through. +50 kg crush resistance."),
           owned: this._breakoutLvl > 0,
           apply: () => {
             this._breakoutLvl++;
@@ -125301,10 +126859,12 @@ ${message}`;
       const topY = WALL_W + 14;
       activeDrops.forEach((drop, idx) => {
         const x = drop.x;
-        const isMagnet = Boolean(drop.isSeedMagnet);
-        const isIce = Boolean(drop.isIceFreeze);
-        const isSpecial = Boolean(drop.specialKind) || isMagnet || isIce;
-        const strokeColor = isIce ? 10285311 : isMagnet ? 6812415 : isSpecial ? 14199039 : 16770206;
+        const isGold = drop.magnet === "gold_magnet";
+        const isMagnet = Boolean(drop.magnet);
+        const isThread = drop.relic === "ariadne";
+        const isIce = drop.relic === "ice_freeze";
+        const isSpecial = Boolean(drop.specialKind) || isMagnet || isIce || isThread;
+        const strokeColor = isGold || isThread ? 16764745 : isIce ? 10285311 : isMagnet ? 6812415 : isSpecial ? 14199039 : 16770206;
         const previewSize = isSpecial ? 36 : Math.min(52, Math.max(24, ITEMS[drop.type].size * 1.45));
         const wobbleY = ratio > 0.7 ? Math.sin(this._elapsed * 11 + idx * 1.7) * 2.2 : 0;
         const cy = topY + previewSize * 0.48 + wobbleY;
@@ -125312,17 +126872,19 @@ ${message}`;
         g.lineTo(x, OVERFLOW_LINE_Y - 6);
         g.stroke({ color: strokeColor, width: isSpecial ? 1.5 : 1, alpha: 0.14 + 0.22 * ratio });
         const sp = this._telegraphSprites[idx];
-        if (isIce) {
+        if (isThread) {
+          this._drawSpool(g, x, cy, 0.67);
+        } else if (isIce) {
           const r = 17 * (0.85 + 0.15 * ratio);
           g.poly([x, cy - r, x + r * 0.8, cy - r * 0.45, x + r * 0.8, cy + r * 0.45, x, cy + r, x - r * 0.8, cy + r * 0.45, x - r * 0.8, cy - r * 0.45]).fill({ color: 3782374, alpha: 0.36 + 0.26 * ratio }).stroke({ color: 15137791, width: 1.8, alpha: 0.65 + 0.3 * ratio });
         } else if (sp) {
-          const tex = drop.specialKind ? getSpecialTexture(drop.specialKind) ?? getItemTexture(drop.type) : getItemTexture(drop.type);
+          const tex = isGold ? this._vortexTexture : drop.specialKind ? getSpecialTexture(drop.specialKind) ?? getItemTexture(drop.type) : getItemTexture(drop.type);
           if (tex && tex.width > 0 && tex.height > 0) {
             sp.texture = tex;
             const sc = previewSize / Math.max(tex.width, tex.height) * (0.84 + 0.16 * ratio);
             sp.scale.set(sc);
             sp.position.set(x, cy);
-            sp.tint = isMagnet ? 6812415 : 16777215;
+            sp.tint = isMagnet && !isGold ? strokeColor : 16777215;
             sp.alpha = 0.4 + 0.34 * ratio;
             sp.visible = true;
           }
@@ -125335,19 +126897,31 @@ ${message}`;
         const lbl = this._telegraphLabels[idx];
         const isHeavyThreat = drop.type <= ItemType.CHEST_BIG;
         if (lbl && (isSpecial || isHeavyThreat)) {
-          lbl.text = isIce ? tr("❄️ ЛЁД", "❄️ FREEZE") : isMagnet ? tr("🧲 МАГНИТ", "🧲 MAGNET") : drop.specialKind ? SPECIAL_SHORT_NAMES[drop.specialKind] : ITEM_SHORT_NAMES[drop.type] ?? tr("ГРУЗ", "HEAVY");
+          lbl.text = isThread ? tr("НИТЬ АРИАДНЫ", "ARIADNE’S THREAD") : isIce ? tr("❄️ ЛЁД", "❄️ FREEZE") : isMagnet ? isGold ? tr("ЗОЛОТОЙ МАГНИТ", "GOLD MAGNET") : tr("🧲 МАГНИТ", "🧲 MAGNET") : drop.specialKind ? SPECIAL_SHORT_NAMES[drop.specialKind] : ITEM_SHORT_NAMES[drop.type] ?? tr("ГРУЗ", "HEAVY");
           lbl.style.fill = strokeColor;
           lbl.position.set(x, topY + 2);
           lbl.visible = true;
         }
       });
     }
+    _dropPaper(position, layer) {
+      const start = this._paper.toLocal(position, layer);
+      if (!this.isActive || this._deathTriggered) return;
+      const item = this._host.spawnPaper(
+        Math.max(WALL_W + 21, Math.min(GAME_W - WALL_W - 21, start.x)),
+        start.y,
+        menuTexture("tutorialRoll")
+      );
+      const sign = Math.random() < 0.5 ? -1 : 1;
+      item.body.velocity.set(sign * 24, 0);
+      item.body.angularVelocity = sign * 1.65;
+    }
     _showToast(text, _color, duration = 2) {
       this._notice.show(text, duration);
     }
     _drawSlowMoVignette() {
       this._slowMoVignette.clear();
-      const isHourglass = this._host.magicPauseSeconds > 0 && !this.isHoldingSeedMagnet;
+      const isHourglass = this._host.magicPauseSeconds > 0 && !this.isHoldingMagnet;
       const minScale = isHourglass ? HOURGLASS_SLOWMO_SCALE : MAGNET_SLOWMO_SCALE;
       const intensity = Math.max(0, Math.min(1, (1 - this._magnetSlowScale) / Math.max(0.01, 1 - minScale)));
       if (intensity <= 0.02) return;
@@ -125485,14 +127059,8 @@ ${message}`;
       if (isNewBest) this._saveBestSec(bestSec);
       return {
         reason: finalReason,
-        elapsedSec: this._elapsed,
         timeText: this._formatTime(this._elapsed),
-        bestText: this._formatTime(bestSec),
-        isNewBest,
-        wave: Math.max(1, this._waveNumber),
-        merges: this._mergesCount,
-        cascades: this._cascadesCount,
-        cupRankRoman: this._romanRank(this._host.cupRank)
+        largestMerge: this._largestMerge
       };
     }
     /** Компактная плашка со статистикой Котла поверх родного экрана весов с семечками */
@@ -125520,61 +127088,68 @@ ${message}`;
       wrap.addChild(topTxt, subTxt);
       return wrap;
     }
-    _seedMagnetTexture = null;
-    _seedMagnetLoading = false;
-    _ensureSeedMagnetTexture(sprite, item) {
-      const apply = (tex) => {
-        if (sprite.destroyed || item.view.destroyed) return;
-        for (const child of item.view.children) {
-          if (child !== sprite) child.visible = false;
+    _vortexTexture = null;
+    _ensureMagnetTexture(sprite, item, kind) {
+      const apply = (tex, sprite2, item2) => {
+        if (sprite2.destroyed || item2.view.destroyed) return;
+        for (const child of item2.view.children) {
+          if (child !== sprite2) child.visible = false;
         }
-        sprite.texture = tex;
+        sprite2.texture = tex;
         const side = Math.max(tex.width, tex.height) || 256;
         const s = 62 / side;
-        sprite.scale.set(s);
-        sprite.visible = true;
+        sprite2.scale.set(s);
+        sprite2.visible = true;
       };
-      if (this._seedMagnetTexture) {
-        apply(this._seedMagnetTexture);
+      const path = TUTORIAL_SCROLLS[kind].iconPath;
+      const cached = Assets.cache.get(path);
+      if (cached) {
+        apply(cached, sprite, item);
         return;
       }
-      if (!this._seedMagnetLoading) {
-        this._seedMagnetLoading = true;
-        void Assets.load("./assets/specials/seed_magnet_body.png").then((tex) => {
-          this._seedMagnetTexture = tex;
-          for (const m of this._seedMagnets) {
-            const sp = m.item.view.getChildByLabel("seed_magnet_relic");
-            if (sp) apply(tex);
-          }
-        }).catch(() => {
-          this._seedMagnetLoading = false;
-        });
-      }
+      void Assets.load(path).then((tex) => apply(tex, sprite, item)).catch(() => {
+      });
     }
-    /** Спавн ледяной реликвии — при перетаскивании на любое сокровище замораживает колесо и кнопку сброса во льду */
-    _spawnIceFreezeRelic(x) {
+    /** Одноразовые реликвии для колеса и героя. */
+    _drawSpool(g, x, y, scale) {
+      const gold = 16763446, ink2 = 6696464;
+      g.moveTo(x, y).bezierCurveTo(x + 38 * scale, y + 5 * scale, x + 4 * scale, y + 24 * scale, x + 26 * scale, y + 18 * scale).stroke({ color: gold, width: 3 * scale });
+      for (const offset of [-16, 16]) {
+        g.roundRect(x - 19 * scale, y + (offset - 4) * scale, 38 * scale, 8 * scale, 4 * scale).fill(13132837).stroke({ color: ink2, width: 2 * scale });
+      }
+      for (let i = -3; i <= 3; i++) {
+        g.roundRect(x - 15 * scale, y + (i * 4 - 3) * scale, 30 * scale, 6 * scale, 3 * scale).fill(gold).stroke({ color: 11227914, width: 1.4 * scale });
+        g.roundRect(x - 9 * scale, y + (i * 4 - 2) * scale, 8 * scale, 2.5 * scale, scale).fill(16775615);
+      }
+      g.moveTo(x - 12 * scale, y + 13 * scale).lineTo(x + 12 * scale, y - 13 * scale).stroke({ color: 16772486, width: 3 * scale });
+    }
+    _spawnDragRelic(x, kind) {
       const item = this._host.spawnCauldronItem(ItemType.CUP_ROYAL, x);
-      item.customRelicKind = "ice_freeze";
-      const uniqueKey = `ice_freeze_${Math.random()}`;
+      item.customRelicKind = kind;
+      const uniqueKey = `${kind}_${Math.random()}`;
       Object.defineProperty(item, "mergeKey", {
         get: () => uniqueKey,
         configurable: true
       });
-      item.view.tint = 10285311;
-      const crystal = new Graphics();
-      crystal.eventMode = "none";
-      crystal.poly([0, -24, 19, -11, 19, 11, 0, 24, -19, 11, -19, -11]).fill({ color: 3782374, alpha: 0.78 }).stroke({ color: 15137791, width: 2.5 }).poly([0, -16, 11, -6, 11, 6, 0, 16, -11, 6, -11, -6]).fill({ color: 12777215, alpha: 0.55 });
-      const icon = new Text({
-        text: "❄️",
-        style: { fontSize: 20, fill: 16777215, stroke: { color: 734804, width: 3 } }
-      });
-      icon.anchor.set(0.5);
-      icon.eventMode = "none";
-      item.view.addChild(crystal, icon);
-      const glowGfx = new Graphics();
-      this._worldOverlay.addChild(glowGfx);
-      this._iceRelics.push({ item, glowGfx, armed: false, startX: item.x, startY: item.y });
-      this._tutorial.notifyDiscovery("ice_freeze");
+      for (const child of item.view.children) child.visible = false;
+      if (kind === "ariadne") {
+        const spool = item.view.addChild(new Graphics());
+        spool.eventMode = "none";
+        this._drawSpool(spool, 0, 0, 1);
+      } else {
+        const crystal = new Graphics();
+        crystal.eventMode = "none";
+        crystal.poly([0, -24, 19, -11, 19, 11, 0, 24, -19, 11, -19, -11]).fill({ color: 3782374, alpha: 0.78 }).stroke({ color: 15137791, width: 2.5 }).poly([0, -16, 11, -6, 11, 6, 0, 16, -11, 6, -11, -6]).fill({ color: 12777215, alpha: 0.55 });
+        const icon = new Text({
+          text: "❄️",
+          style: { fontSize: 20, fill: 16777215, stroke: { color: 734804, width: 3 } }
+        });
+        icon.anchor.set(0.5);
+        icon.eventMode = "none";
+        item.view.addChild(crystal, icon);
+      }
+      this._dragRelics.push(item);
+      this._tutorial.notifyDiscovery(kind);
       return item;
     }
     _activateWheelIceFreeze(duration = WHEEL_ICE_FREEZE_SEC) {
@@ -125586,63 +127161,191 @@ ${message}`;
       this._updateWheelFrameStyle();
       this._drawWheelIceOverlay();
     }
-    _updateIceRelics(dt) {
-      const dragging = this._host.draggingItem;
-      const wheelZoneY = GAME_H - 96;
-      for (let i = this._iceRelics.length - 1; i >= 0; i--) {
-        const r = this._iceRelics[i];
-        if (!this._host.items.has(r.item)) {
-          r.glowGfx.destroy();
-          this._iceRelics.splice(i, 1);
-          continue;
+    _grabHalo = new Graphics();
+    _guide = new Graphics();
+    _magicDrag = null;
+    hasMagicDestination(item) {
+      return this.isActive && (item.specialKind === "clepsydra" || item.specialKind === "mars_shield" || item.customRelicKind === "ariadne" || item.customRelicKind === "ice_freeze");
+    }
+    beginMagicDrag(item, x, y) {
+      this.endMagicDrag();
+      if (!this.isActive || this.isPaused || !item.isSpecialArtifact || item.isPaper) return;
+      const halo = this._grabHalo.clear();
+      halo.eventMode = "none";
+      const radius = Math.max(26, Math.min(42, item.config.size));
+      for (let i = 16; i > 0; i--) {
+        halo.circle(0, 0, radius + i).fill({ color: 16761928, alpha: 0.027 * (1 - i / 20) });
+      }
+      item.view.addChildAt(halo, 0);
+      if (!this.hasMagicDestination(item)) return;
+      const start = this._hudRoot.toLocal({ x, y });
+      this._magicDrag = {
+        item,
+        start,
+        pointer: start.clone(),
+        bird: item.specialKind === "mars_shield" || item.customRelicKind === "ariadne"
+      };
+      this._guide.eventMode = "none";
+      this._hudRoot.addChild(this._guide);
+      this._drawMagicGuide();
+    }
+    moveMagicDrag(x, y) {
+      if (this._magicDrag) this._hudRoot.toLocal({ x, y }, void 0, this._magicDrag.pointer);
+    }
+    endMagicDrag() {
+      this._clearVortexFriction();
+      for (const m of this._magnets) if (m.wasSelected) m.gesture?.release();
+      this._grabHalo.removeFromParent();
+      if (!this._magicDrag) return;
+      this._magicDrag = null;
+      this._guide.clear();
+      this._guide.removeFromParent();
+    }
+    // Draw and hit-test in the same HUD coordinates, even if the relic is pinned.
+    _magicTarget(bird) {
+      if (bird) {
+        const p2 = this._hudRoot.toLocal(this._host.caesarPos, this._worldOverlay);
+        return new Ellipse(p2.x, p2.y - 7, 42, 48);
+      }
+      const rush = this._wheelDial.visible && this._rushBanner.visible;
+      const frame = rush ? this._rushBannerBg : this._wheelFrameGfx;
+      const bounds = frame.getLocalBounds();
+      const p = this._hudRoot.toLocal({ x: bounds.x, y: bounds.y }, frame);
+      return new RoundedRectangle(p.x, p.y, bounds.width, bounds.height, 9);
+    }
+    _drawMagicGuide() {
+      const drag = this._magicDrag;
+      if (!drag) return;
+      const { item, bird, pointer, start } = drag;
+      if (item !== this._host.draggingItem || !this._host.items.has(item)) return this.endMagicDrag();
+      const shape = this._magicTarget(bird);
+      const ready = Math.hypot(pointer.x - start.x, pointer.y - start.y) > 14 && shape.contains(pointer.x, pointer.y);
+      const origin = this._hudRoot.toLocal(item, this._worldOverlay);
+      const rect = shape instanceof RoundedRectangle;
+      const x = shape.x + (rect ? shape.width / 2 : 0);
+      const y = shape.y + (rect ? shape.height / 2 : 0);
+      const g = this._guide.clear();
+      const px = pointer.x - origin.x, py = pointer.y - origin.y;
+      const distance = Math.hypot(px, py);
+      if (distance > 32 && Math.hypot(pointer.x - start.x, pointer.y - start.y) > 14) {
+        g.circle(pointer.x, pointer.y, 4).fill(16772524);
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(this._elapsed * 7);
+      const color = ready ? 16774842 : 16764484;
+      const dx = x - origin.x, dy = y - origin.y, length = Math.hypot(dx, dy);
+      const end = length - (rect ? Math.min(
+        shape.width * 0.5 * length / Math.max(0.01, Math.abs(dx)),
+        shape.height * 0.5 * length / Math.max(0.01, Math.abs(dy))
+      ) : 44);
+      if (!ready && end > 23) {
+        const ux = dx / length, uy = dy / length;
+        for (const width of [4, 2]) {
+          g.beginPath();
+          for (let d = 23; d < end; d += 13) {
+            const to = Math.min(end, d + 6);
+            g.moveTo(origin.x + ux * d, origin.y + uy * d).lineTo(origin.x + ux * to, origin.y + uy * to);
+          }
+          g.stroke({ color: width === 4 ? 4202506 : color, width, cap: "round", alpha: 0.95 });
         }
-        r.glowGfx.clear();
-        const pulse = 0.5 + 0.5 * Math.sin(this._elapsed * 5 + i);
-        const isHeld = dragging === r.item;
-        r.glowGfx.circle(r.item.x, r.item.y, (isHeld ? 28 : 24) + pulse * 5).stroke({ color: isHeld ? 14350847 : 10285311, width: isHeld ? 2.6 : 1.8, alpha: (isHeld ? 0.65 : 0.35) + pulse * 0.25 });
-        if (isHeld) {
-          if (!r.armed) {
-            r.armed = true;
-            r.startX = r.item.x;
-            r.startY = r.item.y;
-          }
-          const moved = Math.hypot(r.item.x - r.startX, r.item.y - r.startY);
-          if (moved > 14) {
-            let triggered = r.item.y >= wheelZoneY;
-            if (!triggered) {
-              const rBounds = getTreasureShapeBounds(r.item.type);
-              const rRad = Math.max(rBounds.width, rBounds.height) * 0.5;
-              for (const other of this._host.items) {
-                if (other === r.item || other.type === ItemType.SEED) continue;
-                const oBounds = getTreasureShapeBounds(other.type);
-                const oRad = Math.max(oBounds.width, oBounds.height) * 0.5;
-                if (Math.hypot(other.x - r.item.x, other.y - r.item.y) < rRad + oRad + 14) {
-                  triggered = true;
-                  break;
-                }
-              }
-            }
-            if (triggered) {
-              const fxX = r.item.x;
-              const fxY = r.item.y;
-              this._host.playGoldenPop(fxX, fxY, true);
-              r.glowGfx.destroy();
-              this._iceRelics.splice(i, 1);
-              this._host.removeItem(r.item);
-              this._activateWheelIceFreeze(WHEEL_ICE_FREEZE_SEC);
-              this._wheelMagicFx.spawnTransfer("freeze", fxX, fxY, {
-                count: 8,
-                duration: 0.36,
-                onFirstImpact: () => {
-                  this._wheelIceShake = Math.max(this._wheelIceShake, 0.85);
-                }
-              });
-            }
-          }
-        } else {
-          r.armed = false;
+        for (let d = 23 + this._elapsed * 80 % 46; d < end; d += 46) {
+          g.circle(origin.x + ux * d, origin.y + uy * d, 3).fill(16775370);
         }
       }
+      const outline = () => rect ? g.beginPath().roundRect(shape.x, shape.y, shape.width, shape.height, shape.radius) : g.beginPath().ellipse(x, y, shape.halfWidth, shape.halfHeight);
+      outline().fill({ color, alpha: ready ? 0.22 : 0.035 }).stroke({ color: 16756736, width: ready ? 10 : 7, alpha: 0.2 + pulse * 0.16 });
+      outline().stroke({ color, width: ready ? 3.5 : 2, alpha: ready ? 1 : 0.65 + 0.35 * pulse });
+      if (!bird && !this._wheelDial.visible) {
+        g.circle(x, y, 16).stroke({ color, width: 2 });
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          g.moveTo(x, y).lineTo(x + Math.cos(a) * 16, y + Math.sin(a) * 16);
+        }
+        g.stroke({ color, width: 2 });
+      }
+    }
+    dropMagic(globalX, globalY) {
+      const drag = this._magicDrag;
+      if (!drag) return;
+      this.endMagicDrag();
+      const { item, start, bird } = drag;
+      if (this.isPaused || this._deathTriggered || this._host.isDeadOrEnded || this._host.draggingItem !== item || !this._host.items.has(item)) return;
+      const p = this._hudRoot.toLocal({ x: globalX, y: globalY });
+      if (Math.hypot(p.x - start.x, p.y - start.y) <= 14 || !this._magicTarget(bird).contains(p.x, p.y)) return;
+      const { x, y } = item;
+      if (item.specialKind === "mars_shield" && this._host.shieldCount >= 2) {
+        this._showToast(tr("ЩИТЫ · 2/2", "SHIELDS · 2/2"), 16764745, 1);
+        return;
+      }
+      if (item.specialKind === "clepsydra" && this._host.magicPauseSeconds > 0) {
+        this._showToast(tr("Часы уже действуют", "Hourglass already active"), 16764745, 1);
+        return;
+      }
+      if (item.specialKind) {
+        this._host.useDroppedSpecial(item);
+        return;
+      }
+      const i = this._dragRelics.indexOf(item);
+      if (i < 0) return;
+      if (bird) this._host.playGoldenPop(x, y, true);
+      else this.flyToWheel(item);
+      this._dragRelics.splice(i, 1);
+      this._host.removeItem(item);
+      if (item.customRelicKind === "ariadne") {
+        setAriadneSeconds(this._threadLeft = 15);
+        this._showToast(tr("НИТЬ АРИАДНЫ · 15 с", "ARIADNE’S THREAD · 15s"), 16764745, 2);
+      } else {
+        this._activateWheelIceFreeze(WHEEL_ICE_FREEZE_SEC);
+      }
+    }
+    // Keep the original painted layers alive after removing the physics body.
+    flyToWheel(item) {
+      const target = this._magicTarget(false);
+      if (!(target instanceof RoundedRectangle)) return;
+      const start = this._hudRoot.toLocal(item, this._worldOverlay);
+      const end = new Point(target.x + target.width / 2, target.y + target.height / 2);
+      const view = new Container();
+      view.eventMode = "none";
+      view.position.copyFrom(start);
+      view.rotation = item.view.rotation;
+      view.tint = item.view.tint;
+      item.setHighlighted(false);
+      for (const layer of [...item.view.children]) view.addChild(layer);
+      this._hudRoot.addChild(view);
+      this._wheelFlights.push({ view, start, end, angle: view.rotation, age: 0 });
+    }
+    _updateWheelFlights(dt) {
+      for (let i = this._wheelFlights.length - 1; i >= 0; i--) {
+        const f = this._wheelFlights[i];
+        const { view, start, end } = f;
+        f.age += dt;
+        const t = Math.min(1, f.age / 0.36);
+        const u = t * t * (3 - 2 * t);
+        const arc = 4 * u * (1 - u);
+        view.position.set(
+          start.x + (end.x - start.x) * u + (start.x < GAME_W / 2 ? 1 : -1) * 18 * arc,
+          start.y + (end.y - start.y) * u - 32 * arc
+        );
+        view.rotation = f.angle * (1 - u) + 0.28 * arc;
+        view.scale.set(1 - 0.84 * u * u);
+        view.alpha = Math.min(1, (1 - t) * 6);
+        if (t >= 1) {
+          view.destroy({ children: true });
+          this._wheelFlights.splice(i, 1);
+        }
+      }
+    }
+    _updateDragRelics(dt) {
+      if (this.isPaused) return;
+      if (this._threadLeft > 0) {
+        this._threadLeft -= dt;
+        if (this._threadLeft < 1e-8) this._threadLeft = 0;
+        setAriadneSeconds(this._threadLeft);
+      }
+      for (let i = this._dragRelics.length - 1; i >= 0; i--) {
+        if (!this._host.items.has(this._dragRelics[i])) this._dragRelics.splice(i, 1);
+      }
+      this._updateWheelFlights(dt);
+      this._drawMagicGuide();
     }
     _drawWheelIceOverlay() {
       if (!this._wheelIceOverlay) return;
@@ -125669,15 +127372,16 @@ ${message}`;
         this._wheelIceOverlay.moveTo(x0 + 70, y0 + 3).lineTo(x0 + 86, y0 + 22).lineTo(x0 + 74, y0 + 44).moveTo(x0 + 86, y0 + 22).lineTo(x0 + 114, y0 + 28).moveTo(x0 + 250, y0 + 4).lineTo(x0 + 236, y0 + 24).lineTo(x0 + 258, y0 + 45).moveTo(x0 + 236, y0 + 24).lineTo(x0 + 210, y0 + 31).stroke({ color: 16777215, width: 1.8 + crackFrac * 0.9, alpha });
       }
     }
-    _spawnIceShatterShards() {
+    _spawnIceShatterShards(origin, count = 10) {
       const floorTopY = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H;
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < (origin ? count : 16); i++) {
         const g = new Graphics();
-        const sz = 5 + Math.random() * 6;
+        const sz = origin ? 2 + Math.random() * 4 : 5 + Math.random() * 6;
         g.poly([0, -sz, sz * 0.7, 0, 0, sz * 0.8, -sz * 0.7, 0]).fill({ color: i % 2 === 0 ? 14285311 : 7987967, alpha: 0.92 }).stroke({ color: 16777215, width: 1 });
-        g.position.set(22 + Math.random() * (GAME_W - 44), floorTopY + 10 + Math.random() * 32);
+        if (origin) g.position.set(origin.x, origin.y);
+        else g.position.set(22 + Math.random() * (GAME_W - 44), floorTopY + 10 + Math.random() * 32);
         g.eventMode = "none";
-        this._flyingSeedLayer.addChild(g);
+        (origin ? this._worldOverlay : this._flyingSeedLayer).addChild(g);
         this._iceShards.push({
           gfx: g,
           vx: (Math.random() - 0.5) * 190,
@@ -125703,40 +127407,121 @@ ${message}`;
         }
       }
     }
-    /** Спавн божественного артефакта «Магнит семян» — притягивает семечки в радиусе 260px ТОЛЬКО пока игрок его держит */
-    _spawnSeedMagnet(x) {
+    _spawnMagnet(x, kind) {
       const item = this._host.spawnCauldronItem(ItemType.CUP_ROYAL, x);
-      item.customRelicKind = "seed_magnet";
-      const uniqueKey = `seed_magnet_${Math.random()}`;
+      item.customRelicKind = kind;
+      const uniqueKey = `${kind}_${Math.random()}`;
       Object.defineProperty(item, "mergeKey", {
         get: () => uniqueKey,
         configurable: true
       });
       item.view.tint = 16777215;
       const relicSprite = new Sprite(Texture.EMPTY);
-      relicSprite.label = "seed_magnet_relic";
+      relicSprite.label = kind + "_relic";
       relicSprite.anchor.set(0.5, 0.5);
       relicSprite.visible = false;
       item.view.addChild(relicSprite);
-      this._ensureSeedMagnetTexture(relicSprite, item);
+      this._ensureMagnetTexture(relicSprite, item, kind);
       const ringGfx = new Graphics();
       this._worldOverlay.addChild(ringGfx);
-      this._seedMagnets.push({ item, ringGfx, life: 18, collected: 0 });
-      this._tutorial.notifyDiscovery("seed_magnet");
+      this._magnets.push({ item, ringGfx, life: MAGNET_CHARGE_SEC, collected: 0 });
+      this._tutorial.notifyDiscovery(kind);
       return item;
     }
-    _updateSeedMagnets(dt) {
-      const MAGNET_RADIUS = 260;
+    _sliding = /* @__PURE__ */ new Set();
+    _clearVortexFriction() {
+      for (const item of this._sliding) item.body.vortexFriction = 1;
+      this._sliding.clear();
+    }
+    _updateVortex(m, mx, my, dt) {
+      const floor = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H * 0.5;
+      const shiftX = vortexInset(mx - WALL_W) - vortexInset(GAME_W - WALL_W - mx);
+      const shiftY = vortexInset(my - WALL_W) - vortexInset(floor - my);
+      const x = mx + shiftX;
+      const y = my + shiftY;
+      const g = m.ringGfx;
+      const gesture = m.gesture ??= new VortexGesture();
+      gesture.update(this._host.cupAim, dt);
+      const drive = gesture.direction * (1 + 0.4 * gesture.boost);
+      const phase = gesture.phase;
+      const pulse = Math.sin(phase * 1.65);
+      const spinBlend = 1 - Math.exp(-10 * dt * this._magnetSlowScale);
+      g.circle(x, y, VORTEX_RADIUS).stroke({ color: 16764745, width: 1.6, alpha: 0.55 });
+      for (let arm = 0; arm < 3; arm++) {
+        const start = phase + arm * Math.PI * 2 / 3;
+        for (let j = 0; j <= 32; j++) {
+          const a = start + gesture.direction * j * 0.105;
+          const radius = VORTEX_RADIUS - (VORTEX_RADIUS - 43 - 7 * pulse) * j / 32;
+          const px = x + Math.cos(a) * radius, py = y + Math.sin(a) * radius;
+          if (j === 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.stroke({ color: 16768882, width: 2 + gesture.boost, alpha: 0.54 + 0.4 * gesture.boost, cap: "round" });
+      }
+      const worldDt = dt * this._magnetSlowScale;
+      const blend = 1 - Math.exp(-32 * worldDt);
+      const joint = this._host.cauldronWorld.dragJoint;
+      const pull = joint?.body === m.item.body ? joint.target : null;
+      const pullX = pull ? pull.x - mx : 0, pullY = pull ? pull.y - my : 0;
+      const pullScale = Math.max(60, Math.hypot(pullX, pullY));
+      for (const item of this._host.items) {
+        const b = item.body;
+        if (item === m.item || item.type === ItemType.SEED || item.architecture || item.type > ItemType.SEED && !item.isSpecialArtifact || item.merging || b.isStatic) continue;
+        const dx = item.x - x, dy = item.y - y;
+        const d = Math.hypot(dx, dy);
+        if (d > VORTEX_RADIUS) continue;
+        const t = d / VORTEX_RADIUS;
+        b.vortexFriction = 0.2 + 0.8 * t * t * (3 - 2 * t);
+        this._sliding.add(item);
+        const offset = b.id % 7 * (Math.PI * 2 / 7);
+        if (!b.fixedRotation && b.invInertia > 0) {
+          const spin = drive * (4.8 + 1.6 * Math.sin(phase + offset)) * Math.min(1, Math.sqrt(35 / Math.max(1, b.mass)));
+          b.angularVelocity += (spin - b.angularVelocity) * spinBlend * Math.min(1, (VORTEX_RADIUS - d) / 14);
+        }
+        const bounds = b.aabb;
+        const gap = Math.hypot(
+          Math.max(0, bounds.minX - mx, mx - bounds.maxX),
+          Math.max(0, bounds.minY - my, my - bounds.maxY)
+        );
+        const cx = item.x - mx, cy = item.y - my;
+        const distance = Math.hypot(cx, cy);
+        let push = 0;
+        if (gap < 45 && distance > 0.01) {
+          const near = Math.min(1, (45 - gap) / 23);
+          const ahead = Math.max(0, (cx * pullX + cy * pullY) / (distance * pullScale));
+          const speed = (34 + 22 * ahead) * near * near * Math.min(1, 28 / Math.max(1, b.mass));
+          push = speed * blend / distance;
+        }
+        if (d < 0.01) {
+          if (push) {
+            b.wake();
+            b.velocity.x += cx * push;
+            b.velocity.y += cy * push;
+          }
+          continue;
+        }
+        const orbit = 78 + 12 * pulse + 10 * Math.sin(phase + offset);
+        const radial = (orbit - d) * 6 - 120;
+        const tangent = drive * (610 - d * 1.25);
+        b.wake();
+        b.externalImpulseTime = Math.max(b.externalImpulseTime, worldDt + 1e-3);
+        b.velocity.x += ((dx * radial - dy * tangent) / d - b.velocity.x) * blend + cx * push;
+        b.velocity.y += ((dy * radial + dx * tangent) / d - b.velocity.y) * blend + cy * push - this._host.cauldronWorld.gravity.y * b.gravityScale * worldDt;
+      }
+    }
+    _updateMagnets(dt) {
+      this._clearVortexFriction();
       const COLLECT_RADIUS = 30;
       const MAX_SEEDS = 20;
       const dragging = this._host.draggingItem;
-      for (let i = this._seedMagnets.length - 1; i >= 0; i--) {
-        const m = this._seedMagnets[i];
+      for (let i = this._magnets.length - 1; i >= 0; i--) {
+        const m = this._magnets[i];
         if (!this._host.items.has(m.item)) {
           m.ringGfx.destroy();
-          this._seedMagnets.splice(i, 1);
+          this._magnets.splice(i, 1);
           continue;
         }
+        const gold = m.item.customRelicKind === "gold_magnet";
         const mx = m.item.x;
         const my = m.item.y;
         const isSelected = dragging === m.item;
@@ -125744,6 +127529,10 @@ ${message}`;
         if (!isSelected) {
           if (m.wasSelected) {
             m.wasSelected = false;
+            if (gold) {
+              m.gesture?.release();
+              continue;
+            }
             for (const item of this._host.items) {
               if (item.type === ItemType.SEED && item.seedMagnetPassThrough) {
                 item.seedMagnetPassThrough = false;
@@ -125761,25 +127550,29 @@ ${message}`;
         }
         m.wasSelected = true;
         m.life -= dt;
-        const dashes = 32;
-        const stepAng = Math.PI * 2 / dashes;
-        for (let d = 0; d < dashes; d++) {
-          const a0 = d * stepAng + this._elapsed * 0.25;
-          const a1 = a0 + stepAng * 0.55;
-          m.ringGfx.beginPath().arc(mx, my, MAGNET_RADIUS, a0, a1, false).stroke({ color: 6812415, width: 1.4, alpha: 0.28 });
+        if (gold) {
+          this._updateVortex(m, mx, my, dt);
+        } else {
+          const dashes = 32;
+          const stepAng = Math.PI * 2 / dashes;
+          for (let d = 0; d < dashes; d++) {
+            const a0 = d * stepAng + this._elapsed * 0.25;
+            const a1 = a0 + stepAng * 0.55;
+            m.ringGfx.beginPath().arc(mx, my, MAGNET_RADIUS, a0, a1, false).stroke({ color: 6812415, width: 1.4, alpha: 0.28 });
+          }
+          for (let k = 0; k < 3; k++) {
+            const phase = (this._elapsed * 0.9 + k / 3) % 1;
+            const waveR = MAGNET_RADIUS - phase * (MAGNET_RADIUS - 32);
+            const alpha = Math.sin(phase * Math.PI) * 0.55;
+            m.ringGfx.beginPath().circle(mx, my, waveR).stroke({ color: k === 0 ? 10418175 : 5429503, width: k === 0 ? 2.4 : 1.6, alpha });
+          }
         }
-        for (let k = 0; k < 3; k++) {
-          const phase = (this._elapsed * 0.9 + k / 3) % 1;
-          const waveR = MAGNET_RADIUS - phase * (MAGNET_RADIUS - 32);
-          const alpha = Math.sin(phase * Math.PI) * 0.55;
-          m.ringGfx.beginPath().circle(mx, my, waveR).stroke({ color: k === 0 ? 10418175 : 5429503, width: k === 0 ? 2.4 : 1.6, alpha });
-        }
-        const chargeFrac = Math.max(0, Math.min(1, (MAX_SEEDS - m.collected) / MAX_SEEDS));
+        const chargeFrac = gold ? Math.max(0, m.life / MAGNET_CHARGE_SEC) : Math.max(0, Math.min(1, (MAX_SEEDS - m.collected) / MAX_SEEDS));
         m.ringGfx.beginPath().circle(mx, my, 36).stroke({ color: 802130, width: 4, alpha: 0.55 });
         if (chargeFrac > 0.01) {
-          m.ringGfx.beginPath().arc(mx, my, 36, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * chargeFrac, false).stroke({ color: 8321023, width: 3.2, cap: "round", alpha: 0.92 });
+          m.ringGfx.beginPath().arc(mx, my, 36, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * chargeFrac, false).stroke({ color: gold ? 16768857 : 8321023, width: 3.2, cap: "round", alpha: 0.92 });
         }
-        for (const seed of Array.from(this._host.items)) {
+        if (!gold) for (const seed of Array.from(this._host.items)) {
           if (seed.type !== ItemType.SEED || seed.merging) continue;
           const dx = mx - seed.x;
           const dy = my - seed.y;
@@ -125813,7 +127606,7 @@ ${message}`;
           }
         }
         if (m.life <= 0 || m.collected >= MAX_SEEDS) {
-          for (const item of this._host.items) {
+          if (!gold) for (const item of this._host.items) {
             if (item.type === ItemType.SEED && item.seedMagnetPassThrough) {
               item.seedMagnetPassThrough = false;
             }
@@ -125821,7 +127614,7 @@ ${message}`;
           this._host.playGoldenPop(mx, my);
           this._host.removeItem(m.item);
           m.ringGfx.destroy();
-          this._seedMagnets.splice(i, 1);
+          this._magnets.splice(i, 1);
         }
       }
     }
@@ -125929,6 +127722,98 @@ ${message}`;
         this._syncPanelState();
       });
       body.appendChild(this._pauseBtnEl);
+      body.appendChild(mkSec(tr("Запустить событие", "Trigger event")));
+      const eventButton = (kind, label, color) => {
+        const button = mkBtn(label, color, () => {
+          if (!this.isActive || this._deathTriggered || this._host.isDeadOrEnded) return;
+          if (this._tutorial.isPrologueActive) {
+            this._showToast(tr("Сначала заверши обучение", "Finish the tutorial first"), 16764764);
+            return;
+          }
+          this._startTimerRush(kind);
+          if (kind === "frost" && !this.weather.frozenCount || kind === "storm" && !this.weather.chargeCount && !this._burstQueue.some((d) => d.stormStrike)) {
+            this._showToast(tr("Сначала добавь сокровища", "Add treasure first"), 16764764);
+          }
+        });
+        button.dataset.event = kind;
+        body.appendChild(button);
+      };
+      eventButton("gold", tr("Золотая лихорадка", "Gold rush"), "#805212");
+      eventButton("frost", tr("Вечная мерзлота", "Permafrost"), "#185675");
+      eventButton("storm", tr("Магнитная буря", "Magnetic storm"), "#573887");
+      body.appendChild(mkSec(tr("Кинуть предмет", "Drop item")));
+      const tabs = document.createElement("div");
+      tabs.style.cssText = "display:flex;gap:3px;flex:none;";
+      const grid = document.createElement("div");
+      grid.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;flex:none;";
+      body.append(tabs, grid);
+      const center = GAME_W / 2;
+      const addDrop = (id, label, color, spawn) => {
+        const button = mkBtn(label, color, () => {
+          const item = spawn();
+          if (item) this._itemSpawnTime.set(item, this._elapsed);
+        });
+        button.dataset.drop = id;
+        button.style.padding = "5px 3px";
+        grid.appendChild(button);
+      };
+      const group = (title, fill) => {
+        const tab = mkBtn(title, "#302218", () => {
+          for (const other of tabs.children) {
+            other.setAttribute("aria-pressed", String(other === tab));
+            other.style.background = other === tab ? "#825520" : "#302218";
+          }
+          grid.replaceChildren();
+          fill();
+        });
+        tab.style.cssText += "width:auto;flex:1;padding:6px 4px;";
+        tabs.appendChild(tab);
+      };
+      group(tr("Магия", "Magic"), () => {
+        for (const kind of SPECIAL_KINDS) {
+          const def = TUTORIAL_SCROLLS[kind];
+          addDrop(kind, def.title, kind === "explosion" ? "#7a2e1d" : "#52365e", () => {
+            const item = this._host.spawnCauldronItem(ItemType.CUP_ROYAL, center, kind);
+            this._tutorial.notifyDiscovery(kind);
+            return item;
+          });
+        }
+        addDrop("seed_magnet", TUTORIAL_SCROLLS.seed_magnet.title, "#155e63", () => this._spawnMagnet(center, "seed_magnet"));
+        addDrop("gold_magnet", TUTORIAL_SCROLLS.gold_magnet.title, "#92600c", () => this._spawnMagnet(center, "gold_magnet"));
+        addDrop("ariadne", TUTORIAL_SCROLLS.ariadne.title, "#92600c", () => this._spawnDragRelic(center, "ariadne"));
+        addDrop("ice_freeze", TUTORIAL_SCROLLS.ice_freeze.title, "#155b8a", () => this._spawnDragRelic(center, "ice_freeze"));
+      });
+      const goods = (type, label) => addDrop(ItemType[type], tr(label, ITEMS[type].label), "#69441f", () => this._host.spawnCauldronItem(type, center));
+      group(tr("Сокровища", "Treasure"), () => {
+        goods(ItemType.COIN, "Монета");
+        goods(ItemType.GEM_RED, "Рубин");
+        goods(ItemType.GEM_BLUE, "Сапфир");
+        goods(ItemType.BAG_SMALL, "Кошель");
+        goods(ItemType.GOLD_BAR, "Слиток");
+        goods(ItemType.CUP_ROYAL, "Кубок");
+        goods(ItemType.BAG_BIG, "Мешок золота");
+        goods(ItemType.CHEST_SMALL, "Малый сундук");
+        goods(ItemType.CROWN_GOLD, "Бюст");
+        goods(ItemType.AMPHORA_GOLD, "Амфора");
+        goods(ItemType.CHEST_ANCIENT, "Ларец");
+        goods(ItemType.CHEST_BIG, "Большой сундук");
+        goods(ItemType.SARCOPHAGUS, "Саркофаг");
+        goods(ItemType.COLOSSUS_STATUE, "Статуя");
+        goods(ItemType.GOLDEN_THRONE, "Трон");
+        goods(ItemType.TITAN_COLOSSUS, "Колосс");
+      });
+      group(tr("Прочее", "Other"), () => {
+        goods(ItemType.SEED, "Семечко");
+        addDrop("paper", tr("Свиток", "Scroll"), "#69441f", () => this._dropPaper(new Point(center, WALL_W + 18), this._paper));
+        goods(ItemType.KEY, "Ключ");
+        goods(ItemType.STRUCTURAL_BLOCK, "Каменный блок");
+        goods(ItemType.ARCHITRAVE_SLAB, "Монолит");
+        goods(ItemType.COLUMN_DRUM, "Барабан колонны");
+        goods(ItemType.COLUMN_BASE, "База колонны");
+        goods(ItemType.COLUMN_CAPITAL, "Капитель");
+        goods(ItemType.COLUMN_LINTEL, "Перемычка");
+      });
+      tabs.querySelector("button")?.click();
       body.appendChild(mkBtn(tr("💀 Проиграть", "💀 Lose run"), "#6b1d1d", () => {
         this._manualGamePaused = false;
         this._syncPanelState();
@@ -126100,39 +127985,6 @@ ${message}`;
           this._host.setBombPowerMultiplier(v);
         }
       );
-      const testRow = document.createElement("div");
-      testRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:2px;";
-      testRow.append(
-        mkBtn(tr("✹ Кинуть бомбу", "✹ Drop bomb"), "#7a2e1d", () => {
-          const it = this._host.spawnCauldronItem(ItemType.CUP_ROYAL, GAME_W * 0.5, "explosion");
-          this._itemSpawnTime.set(it, this._elapsed);
-          this._tutorial.notifyDiscovery("explosion");
-        }),
-        mkBtn(tr("✦ Кинуть сосуд", "✦ Drop vessel"), "#1e576e", () => {
-          const it = this._host.spawnCauldronItem(ItemType.CUP_ROYAL, GAME_W * 0.5, "seed_cache");
-          this._itemSpawnTime.set(it, this._elapsed);
-          this._tutorial.notifyDiscovery("seed_cache");
-        })
-      );
-      body.appendChild(testRow);
-      body.appendChild(mkBtn(tr("🧲 Кинуть магнит семян", "🧲 Drop seed magnet"), "#155e63", () => {
-        const it = this._spawnSeedMagnet(GAME_W * 0.5);
-        this._itemSpawnTime.set(it, this._elapsed);
-      }));
-      const timeRow = document.createElement("div");
-      timeRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:2px;";
-      timeRow.append(
-        mkBtn(tr("❄️ Лёд (стоп)", "❄️ Ice (freeze)"), "#155b8a", () => {
-          const it = this._spawnIceFreezeRelic(GAME_W * 0.5);
-          this._itemSpawnTime.set(it, this._elapsed);
-        }),
-        mkBtn(tr("⏳ Часы (слоу)", "⏳ Clock (slow)"), "#7d5714", () => {
-          const it = this._host.spawnCauldronItem(ItemType.CUP_ROYAL, GAME_W * 0.5, "clepsydra");
-          this._itemSpawnTime.set(it, this._elapsed);
-          this._tutorial.notifyDiscovery("clepsydra");
-        })
-      );
-      body.appendChild(timeRow);
       body.appendChild(mkBtn(tr("⚡ Кубок MAX (суперсила)", "⚡ MAX cup (super strength)"), "#7a5a0b", () => {
         this._host.upgradeCupRankTo(CAULDRON_MAX_CUP_RANK);
         this._tutorial.notifyDiscovery("cup_max");
@@ -126381,34 +128233,20 @@ ${message}`;
       });
       seedLabelTxt.anchor.set(0.5, 0);
       seedLabelTxt.position.set(cx, 204);
-      const leftStats = new Text({
-        text: tr(`ВРЕМЯ  ${summary.timeText}${summary.isNewBest ? " ★" : ""}
-РЕКОРД  ${summary.bestText}
-ВОЛНА  ${summary.wave}`, `TIME   ${summary.timeText}${summary.isNewBest ? " ★" : ""}
-BEST   ${summary.bestText}
-WAVE   ${summary.wave}`),
-        style: {
-          ...engravedStyle(13, ink, true, 'Caesar Dressing, "Segoe UI Emoji", sans-serif', 0.6),
-          align: "left",
-          lineHeight: 21
-        }
+      const count = summary.largestMerge;
+      const items = count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "ПРЕДМЕТА" : count % 10 === 1 && count % 100 !== 11 ? "ПРЕДМЕТ" : "ПРЕДМЕТОВ";
+      const mergeCount = new Text({
+        text: tr(`${count} ${items}`, `${count} ITEMS`),
+        style: engravedStyle(21, 4728856)
       });
-      leftStats.anchor.set(0, 0);
-      leftStats.position.set(82, 233);
-      const rightStats = new Text({
-        text: tr(`СЛИЯНИЯ  ${summary.merges}
-ЦЕПИ  ${summary.cascades}
-КУБОК  ${summary.cupRankRoman}`, `MERGES  ${summary.merges}
-CHAINS  ${summary.cascades}
-CUP     ${summary.cupRankRoman}`),
-        style: {
-          ...engravedStyle(13, ink, true, 'Caesar Dressing, "Segoe UI Emoji", sans-serif', 0.6),
-          align: "left",
-          lineHeight: 21
-        }
+      mergeCount.anchor.set(0.5, 0);
+      mergeCount.position.set(cx, 232);
+      const mergeLabel = new Text({
+        text: tr("САМОЕ БОЛЬШОЕ СЛИЯНИЕ", "LARGEST MERGE"),
+        style: engravedStyle(11, ink, true, void 0, 1.5)
       });
-      rightStats.anchor.set(0, 0);
-      rightStats.position.set(222, 233);
+      mergeLabel.anchor.set(0.5, 0);
+      mergeLabel.position.set(cx, 262);
       const hintText = summary.runSeeds >= 24 ? tr("Тяни Цезаря, чтобы нырнуть и вынырнуть", "Drag Caesar to dive & breach") : summary.runSeeds > 0 ? tr("Искупайся в семечках", "Splash in your seeds below") : tr("Собери больше семечек в новом забеге", "Gather more seeds next run");
       const hint = new Text({
         text: hintText,
@@ -126416,7 +128254,7 @@ CUP     ${summary.cupRankRoman}`),
       });
       hint.anchor.set(0.5, 0);
       hint.position.set(cx, 300);
-      this._inscriptionLayer.addChild(title, seedCountTxt, seedLabelTxt, leftStats, rightStats, hint);
+      this._inscriptionLayer.addChild(title, seedCountTxt, seedLabelTxt, mergeCount, mergeLabel, hint);
     }
     /** Вызывается каждый кадр, пока активен зал Хранилища семян. */
     update(dtSeconds, caesarX, emitSeedFromCeiling) {
@@ -126609,7 +128447,7 @@ CUP     ${summary.cupRankRoman}`),
       this._caesar.currentEnergy = 60;
       this._caesar.setFacingLeft(false);
       this._world.addBody(this._caesar.body);
-      this._layerCaesar.addChild(this._caesar.view);
+      this._layerCaesar.addChild(this._caesar.view, this._wingDust);
       this._worldContainer.addChild(this._pressureOverlay);
       this._tetherSystem.onEnergyDrain = (amount) => {
         const energyBefore = this._caesar.currentEnergy;
@@ -126796,7 +128634,7 @@ CUP     ${summary.cupRankRoman}`),
           item.view.tint = 8381439;
           setTimeout(() => {
             if (item && item.body) {
-              item.body.gravityScale = 1;
+              item.body.gravityScale = item.runWeightless ? 0 : 1;
               item.body.friction = 0.25;
               item.body.frictionStatic = 0.32;
               item.body.wake();
@@ -126840,6 +128678,7 @@ CUP     ${summary.cupRankRoman}`),
           this._spawnParabolicBonusSeeds(bonus, bx, by, this._currentChamber);
           this._playSeedFountainSound(bonus);
         },
+        preserveRemainder: (item, outputs) => this._cauldronMode?.preserveRemainder(item, outputs) ?? false,
         consumeRemainder: (item, bonusSeeds) => {
           const snap = captureMergeSnapshot(item);
           const ix = item.body.position.x;
@@ -126859,7 +128698,9 @@ CUP     ${summary.cupRankRoman}`),
           const ay = absorbed.body.position.y;
           const tx = target.body.position.x;
           const ty = target.body.position.y;
+          const charged = this._cauldronMode?.consumeCharge(absorbed, target);
           this._removeItem(absorbed);
+          if (charged) this._cauldronMode?.relayCharge(target);
           this._tetherSystem.setHoverAt(tx, ty, 6.5);
           this._mergeVfx.playChainRelay(ax, ay, tx, ty);
           mergeAudio.playChainHighlightTick(0, tx / GAME_W * 2 - 1);
@@ -126869,7 +128710,9 @@ CUP     ${summary.cupRankRoman}`),
           const ay = absorbed.body.position.y;
           const tx = target.body.position.x;
           const ty = target.body.position.y;
+          const charged = this._cauldronMode?.consumeCharge(absorbed, target);
           this._removeItem(absorbed);
+          if (charged) this._cauldronMode?.relayCharge(target);
           SleepingSystem.wakeRegion(this._world.bodies, ax, ay, 140);
           this._mergeVfx.playChainRelay(ax, ay, tx, ty);
         },
@@ -126881,9 +128724,9 @@ CUP     ${summary.cupRankRoman}`),
           this._mergeVfx.playCascadeStep(chainCount, x, y);
           this._cauldronMode?.onCascadeStep(chainCount, x, y);
         },
-        onCascadeFinish: (chainCount, bonusSeeds, x, y, sourceType, mode) => {
+        onCascadeFinish: (chainCount, bonusSeeds, x, y, sourceType, mode, initialSize) => {
           this._mergeVfx.playCascadeFinale(chainCount, x, y);
-          this._cauldronMode?.onCascadeFinish(chainCount, bonusSeeds, x, y, sourceType, mode);
+          this._cauldronMode?.onCascadeFinish(chainCount, bonusSeeds, x, y, sourceType, mode, initialSize);
           if (bonusSeeds > 0) {
             this._spawnParabolicBonusSeeds(bonusSeeds, x, y, this._currentChamber);
             this._playSeedFountainSound(bonusSeeds);
@@ -127009,6 +128852,9 @@ CUP     ${summary.cupRankRoman}`),
     _cauldronAsDefaultMode = false;
     _caesarSeedMagnetRadius = 24;
     _magnetSeedArcs = /* @__PURE__ */ new WeakMap();
+    _wingDust = new Graphics();
+    _dustAge = 1;
+    _pileEffort = new PileEffort();
     _caesarBreakoutLevel = 0;
     setCauldronAsDefaultMode(enabled) {
       this._cauldronAsDefaultMode = enabled;
@@ -129270,6 +131116,7 @@ CUP     ${summary.cupRankRoman}`),
       const item = this._spawnItem(type, x, spawnY, (Math.random() - 0.5) * 0.25, ch);
       if (specialKind) {
         item.setSpecialArtifact(specialKind);
+        item.specialArt?.hideLightLayers();
       }
       item.body.velocity.set((Math.random() - 0.5) * 24, 190);
       if (ch) ch.items.add(item);
@@ -129284,12 +131131,31 @@ CUP     ${summary.cupRankRoman}`),
       const selfScene = this;
       if (!this._cauldronMode) {
         this._cauldronMode = new CauldronMode({
+          get cauldronWorld() {
+            return selfScene._world;
+          },
+          spawnPaper: (x, y, texture) => {
+            const ch = this._currentChamber;
+            const item = this._spawnItem(ItemType.CUP_ROYAL, x, y, 0, ch);
+            item.setPaper(texture);
+            ch?.items.add(item);
+            return item;
+          },
           get items() {
             return selfScene._items;
           },
           canAttractPair: (a, b) => selfScene._world.hasLineOfSight(a.body.position, b.body.position),
+          get icePull() {
+            return selfScene._tetherSystem.icePull;
+          },
           get draggingItem() {
             return selfScene._dragging;
+          },
+          get cupOrigin() {
+            return selfScene._tetherSystem.getTetherOriginPos();
+          },
+          get cupAim() {
+            return selfScene._lastPointer;
           },
           get totalSeeds() {
             return selfScene._totalSeeds;
@@ -129297,6 +131163,7 @@ CUP     ${summary.cupRankRoman}`),
           get cupRank() {
             return selfScene._runCycle?.cupRank ?? 0;
           },
+          useDroppedSpecial: (item) => selfScene._runCycle?.useDroppedSpecial(item) ?? false,
           get magicPauseSeconds() {
             return selfScene._runCycle?.magicPauseSeconds ?? 0;
           },
@@ -129463,6 +131330,7 @@ CUP     ${summary.cupRankRoman}`),
               this._world.dragJoint.isSuperStrength = true;
             }
             this._dragging = hitItem;
+            this._cauldronMode?.beginMagicDrag(hitItem, e.global.x, e.global.y);
             if (hitItem.cupLocked) this._runCycle?.showCupLock(hitItem.requiredCupRank);
             this._runCycle?.onItemDragStart(hitItem);
             hitItem.setHighlighted(true);
@@ -129515,6 +131383,7 @@ CUP     ${summary.cupRankRoman}`),
         const caesarHitRadius = 65;
         const isDirectCaesarHit = cDistSq < caesarHitRadius * caesarHitRadius;
         if (isDirectCaesarHit) {
+          if (!this._cauldronSeedVault?.isActive && this._cauldronMode?.stormMobility === 0) return;
           const isBuriedInRubble = this._caesar.isBuried;
           if (isBuriedInRubble) {
             const blockers = SleepingSystem.getBlockerBodies(this._caesar.body, this._world.bodies, this._world.activeManifolds);
@@ -129542,7 +131411,7 @@ CUP     ${summary.cupRankRoman}`),
         this._handleGlobalPointerMove(e.global.x, e.global.y);
       });
       stage.on("pointerup", (e) => {
-        this._runCycle?.onSpecialDrop(e.global.x, e.global.y);
+        this._dropMagic(e.global.x, e.global.y);
         this._tutorial?.onUserPointerUp();
         if (this._colliderEditor && this._colliderEditor.isOpen && (this._colliderEditor.isDraggingVertex || this._colliderEditor.isPanning)) {
           this._colliderEditor.handlePointerUp();
@@ -129555,7 +131424,7 @@ CUP     ${summary.cupRankRoman}`),
         this._tetherSystem.onPointerUp();
       });
       stage.on("pointerupoutside", (e) => {
-        this._runCycle?.onSpecialDrop(e.global.x, e.global.y);
+        this._dropMagic(e.global.x, e.global.y);
         this._tutorial?.onUserPointerUp();
         if (this._colliderEditor && this._colliderEditor.isOpen && (this._colliderEditor.isDraggingVertex || this._colliderEditor.isPanning)) {
           this._colliderEditor.handlePointerUp();
@@ -129583,6 +131452,7 @@ CUP     ${summary.cupRankRoman}`),
       const worldPt = this._worldContainer.toLocal(new Point(globalX, globalY));
       this._lastPointer = { x: worldPt.x, y: worldPt.y };
       this._tetherSystem.updatePointer(worldPt);
+      this._cauldronMode?.moveMagicDrag(globalX, globalY);
       if (this._colliderEditor && this._colliderEditor.isOpen && (this._colliderEditor.isDraggingVertex || this._colliderEditor.isPanning)) {
         this._colliderEditor.handlePointerMove(worldPt.x, worldPt.y, { global: { x: globalX, y: globalY } });
         return;
@@ -129670,7 +131540,17 @@ CUP     ${summary.cupRankRoman}`),
         this._staminaContainer.x = origX + Math.sin(elapsed * 45) * 5;
       }, 16);
     }
+    _dropMagic(x, y) {
+      if (this._dragging && this._cauldronMode?.hasMagicDestination(this._dragging)) {
+        this._cauldronMode.dropMagic(x, y);
+      } else {
+        this._runCycle?.onSpecialDrop(x, y);
+      }
+    }
     _endDrag(skipTether = false) {
+      this._cauldronMode?.endMagicDrag();
+      this._cauldronMode?.releaseMagneticPull();
+      this._pileEffort.reset();
       this._runCycle?.releaseBeam();
       this._isStuckState = false;
       this._stuckGraceTimer = 0;
@@ -129682,6 +131562,11 @@ CUP     ${summary.cupRankRoman}`),
         }
       }
       if (this._dragging) {
+        const pullScale = this._world.dragJoint?.pullTimeScale ?? 1;
+        if (pullScale < 1) {
+          this._dragging.body.velocity.x *= pullScale;
+          this._dragging.body.velocity.y *= pullScale;
+        }
         if (Math.abs(this._tetherSystem.swingOmega) > 0.4) {
           this._dragging.body.velocity.x += this._tetherSystem.swingOmega * 10;
         }
@@ -129746,6 +131631,16 @@ CUP     ${summary.cupRankRoman}`),
     }
     _onMerge(itemA, itemB, newType, x, y, cascade = false, holdReward, byDecree = false, fastCascade = false) {
       if (itemA.cupLocked || itemB.cupLocked) return;
+      if (itemA.isPaper || itemB.isPaper) {
+        if (!itemA.isPaper || !itemB.isPaper || itemA === itemB || !this._items.has(itemA) || !this._items.has(itemB)) return;
+        const paperA = captureMergeSnapshot(itemA);
+        const paperB = captureMergeSnapshot(itemB);
+        mergeAudio.playMerge(itemA.type, itemA.body.mass, false, x / GAME_W * 2 - 1);
+        this._removeItem(itemA);
+        this._removeItem(itemB);
+        this._mergeVfx.playMerge(paperA, paperB, x, y, -1, null);
+        return;
+      }
       let spawnX = x;
       let spawnY = y;
       const bodyAtSpawn = this._world.queryStaticAtPoint(x, y);
@@ -129755,6 +131650,7 @@ CUP     ${summary.cupRankRoman}`),
       }
       const targetChamber = this._findChamberForMerge(itemA, itemB, spawnX, spawnY);
       if (targetChamber === this._currentChamber) this._runCycle?.onMerge(newType, itemA.type);
+      const charged = this._cauldronMode?.consumeCharge(itemA, itemB);
       this._cauldronMode?.onMerge(itemA.type, cascade, spawnX, spawnY, byDecree);
       const reward = targetChamber === this._currentChamber ? this._runCycle?.mergeReward(itemA.type, cascade) ?? 0 : 0;
       if (reward && holdReward) holdReward(reward);
@@ -129768,11 +131664,12 @@ CUP     ${summary.cupRankRoman}`),
       const isColumnPart = itemA.type === ItemType.COLUMN_DRUM || itemA.type === ItemType.COLUMN_BASE || itemA.type === ItemType.COLUMN_CAPITAL || itemA.type === ItemType.COLUMN_LINTEL || itemA.type === ItemType.STRUCTURAL_BLOCK;
       SleepingSystem.wakeRegion(this._world.bodies, spawnX, spawnY, isColumnPart ? 280 : 180);
       if (newType === ItemType.SEED) {
-        const seedCount = itemA.type === ItemType.COLUMN_DRUM ? 3 : 1;
+        if (charged) this._cauldronMode?.groundCharge(spawnX, spawnY);
+        const seedCount = charged ? 2 : itemA.type === ItemType.COLUMN_DRUM ? 3 : 1;
         this._score += 10 * seedCount;
         this._updateHud();
         for (let i = 0; i < seedCount; i++) {
-          const offsetX = seedCount > 1 ? (i - 1) * 14 : 0;
+          const offsetX = (i - (seedCount - 1) / 2) * 14;
           const seed = this._spawnItem(ItemType.SEED, spawnX + offsetX, spawnY, 0, targetChamber);
           seed.createdByMerge = true;
           seed.mergeOriginRoom = targetChamber.roomIndex;
@@ -129785,7 +131682,7 @@ CUP     ${summary.cupRankRoman}`),
           seed.body.stepStartX = seed.body.position.x;
           seed.body.stepStartY = seed.body.position.y;
           seed.body.prevPosition.copy(seed.body.position);
-          seed.body.velocity.set(seedCount > 1 ? (i - 1) * 45 : 0, seedCount > 1 ? -60 : 0);
+          seed.body.velocity.set((i - (seedCount - 1) / 2) * 45, seedCount > 1 ? -60 : 0);
           this._playSeedPopFx(seed.body.position.x, seed.body.position.y);
         }
         this._mergeVfx.playMerge(snapA, snapB, spawnX, spawnY, ItemType.SEED, null, cascade, fastCascade);
@@ -129800,6 +131697,7 @@ CUP     ${summary.cupRankRoman}`),
         return;
       }
       const newItem = this._spawnItem(newType, spawnX, spawnY, 0, targetChamber);
+      if (charged) this._cauldronMode?.relayCharge(newItem);
       if (targetChamber) {
         targetChamber.items.add(newItem);
       }
@@ -129904,6 +131802,7 @@ CUP     ${summary.cupRankRoman}`),
       Ticker.shared.add(anim);
     }
     _removeItem(item) {
+      this._cauldronMode?.forgetTreasure(item);
       const bIdx = this._highlightedBlockers.indexOf(item);
       if (bIdx !== -1) {
         this._highlightedBlockers.splice(bIdx, 1);
@@ -130337,7 +132236,7 @@ CUP     ${summary.cupRankRoman}`),
               const seedCount = type === ItemType.COLUMN_DRUM ? 3 : 1;
               this._score += 10 * seedCount;
               for (let i = 0; i < seedCount; i++) {
-                const offsetX = seedCount > 1 ? (i - 1) * 14 : 0;
+                const offsetX = (i - (seedCount - 1) / 2) * 14;
                 const seed = this._spawnItem(ItemType.SEED, midX + offsetX, midY, 0, null);
                 chamber.items.add(seed);
                 this._playSeedPopFx(midX + offsetX, midY);
@@ -130691,22 +132590,6 @@ CUP     ${summary.cupRankRoman}`),
         this._shallowSplashCooldown -= dtSeconds;
       }
       this._updateSeedMagnetism(dtSeconds);
-      if (this._cauldronMode?.isActive && this._caesarBreakoutLevel > 0 && !this._caesar.isDead && (this._caesar.isBuried || this._draggingCaesar)) {
-        const pushR = 72 + this._caesarBreakoutLevel * 14;
-        const pushStr = 140 * this._caesarBreakoutLevel * dtSeconds * 8;
-        for (const it of this._items) {
-          if (it.body.isStatic || it.type === ItemType.SEED || it === this._dragging) continue;
-          const dx = it.x - this._caesar.x;
-          const dy = it.y - this._caesar.y;
-          const d = Math.hypot(dx, dy);
-          if (d > 2 && d < pushR) {
-            const factor = (1 - d / pushR) * Math.min(1.5, 40 / Math.max(12, it.body.mass));
-            it.body.wake();
-            it.body.velocity.x += dx / d * pushStr * factor;
-            it.body.velocity.y += (dy / d - 0.35) * pushStr * factor;
-          }
-        }
-      }
       if (this._cauldronSeedVault?.isActive) {
         this._cauldronSeedVault.update(dtSeconds, this._caesar.x, (sx, sy, vx, vy, isGolden) => {
           this._emitVaultShowerSeed(sx, sy, vx, vy, isGolden);
@@ -130716,7 +132599,11 @@ CUP     ${summary.cupRankRoman}`),
         if (this._cauldronMode?.showingCat) this._pressureOverlay.visible = false;
       }
       const stand = this._cauldronSeedVault?.isActive ? null : this._cauldronMode;
+      const stormMobility = stand?.stormMobility ?? 1;
+      if (!stormMobility && this._draggingCaesar) this._endDrag();
       this._tetherSystem.cupHeat = stand?.cupHeat ?? 0;
+      this._tetherSystem.standRank = stand?.lastStandRank ?? 0;
+      this._caesar.standLight = this._tetherSystem.cupHeat * (0.55 + 0.15 * this._tetherSystem.standRank);
       const drag = this._world.dragJoint;
       if (drag) {
         const item = this._dragging;
@@ -130768,32 +132655,77 @@ CUP     ${summary.cupRankRoman}`),
         }
       }
       const cauldronTimeScale = this._cauldronMode?.isActive ? this._cauldronMode.worldTimeScale : 1;
+      if (drag) {
+        drag.pullTimeScale = this._cauldronMode?.isHoldingMagnet && drag.body === this._dragging?.body ? cauldronTimeScale : 1;
+      }
       const worldDt = dtSeconds * cauldronTimeScale;
+      const hourglass = this._cauldronMode?.isActive && (this._runCycle?.magicPauseSeconds ?? 0) > 0;
       const catAge = this._cauldronMode?.isActive && !this._caesar.isDead ? this._runCycle?.catAge ?? -1 : -1;
+      this._caesar.pushEffort = 0;
       if (catAge >= CAT_APPEAR) {
+        this._pileEffort.reset();
         const body = this._caesar.body, normal = body.shape;
+        const normalFilter = body.canCollideWith;
+        if (catAge >= CAT_LAUNCH + 0.1) {
+          body.canCollideWith = (other) => (other.isStatic || !(other.userRef instanceof TreasureItem)) && (!normalFilter || normalFilter(other));
+        }
         body.setShape(catHull(catAge, body.position.y));
         try {
           this._runCycle?.pushCatContacts(body);
           this._world.update(worldDt);
         } finally {
+          body.canCollideWith = normalFilter;
           body.setShape(normal);
         }
       } else {
-        this._world.update(worldDt);
+        const push = this._pileEffort;
+        const item = this._dragging;
+        const bird = this._draggingCaesar;
+        const cup = item && drag?.body === item.body && !item.body.weatherLocked && !item.merging && !item.architecture && !item.isSpecialArtifact && !item.cupLocked && item.type <= ItemType.COIN;
+        if (this._cauldronMode?.isActive && !this._cauldronSeedVault?.isActive && !this._caesar.isDead && catAge < 0 && (bird || cup)) {
+          push.prepare(
+            worldDt,
+            this._items,
+            bird ? this._caesar.body : item.body,
+            bird ? this._worldContainer.toLocal(this._caesarDragScreenPos) : this._lastPointer,
+            bird ? this._caesarBreakoutLevel : this._tetherSystem.cupRank,
+            bird,
+            !!drag?.isSuperStrength,
+            this._tetherSystem.strainSeconds,
+            bird ? stormMobility : 1
+          );
+          if (bird) this._caesar.pushEffort = push.effort;
+          if (push.beat) {
+            this._cauldronMode.onHerculesBeat();
+            this.triggerScreenShake(1.6, 0.09);
+            this._dustAge = 0;
+            this._wingDust.position.set(this._caesar.x, this._caesar.body.aabb.maxY - 5);
+          }
+          if (push.success) pigeonAudio.playCoo("proud");
+        } else push.reset();
+        const controlled = hourglass && (bird || cup) ? bird ? this._caesar.body : item.body : void 0;
+        const magnet = cup && this._cauldronMode?.isActive ? this._cauldronMode : null;
+        try {
+          magnet?.prepareMagneticPull();
+          this._world.update(worldDt, controlled, dtSeconds);
+        } finally {
+          magnet?.finishMagneticPull();
+          push.finish();
+        }
       }
-      if (cauldronTimeScale < 0.99 && this._cauldronMode?.isHoldingSeedMagnet && this._dragging && this._world.dragJoint) {
-        const b = this._dragging.body;
-        const target = this._world.dragJoint.target;
-        const follow = Math.min(1, dtSeconds * 18 * (1 - cauldronTimeScale));
-        const minX = WALL_W + 24;
-        const maxX = GAME_W - WALL_W - 24;
-        const minY = WALL_W + 24;
-        const maxY = (this._currentChamber ? this._currentChamber.floorY : 720) - 24;
-        const nx = Math.max(minX, Math.min(maxX, b.position.x + (target.x - b.position.x) * follow));
-        const ny = Math.max(minY, Math.min(maxY, b.position.y + (target.y - b.position.y) * follow));
-        b.setPosition(nx, ny);
-        this._dragging.syncFromPhysics();
+      if (this._dustAge < 0.42) {
+        this._dustAge += worldDt;
+        const t = Math.min(1, this._dustAge / 0.42);
+        const dust = this._wingDust.clear();
+        if (t < 1 && this._cauldronMode?.isActive && catAge < 0) {
+          for (const sign of [-1, 1]) {
+            for (let i = 0; i < 4; i++) {
+              dust.circle(sign * (13 + t * (27 + i * 8)), -Math.sin(t * Math.PI) * (5 + i * 4), 2 + t * 5).fill({ color: 16766618, alpha: 0.54 * (1 - t) });
+            }
+            const x = sign * (14 + t * 54), y = -Math.sin(t * 2.9) * 32;
+            dust.moveTo(x, y).quadraticCurveTo(x + sign * 3, y - 10, x + sign * 13, y - 8).quadraticCurveTo(x + sign * 8, y, x, y).fill({ color: 16775404, alpha: 1 - t * t });
+          }
+        }
       }
       audioMotionGuard.update(this._world.bodies);
       impactAudio.updateChests(this._world.bodies);
@@ -130903,7 +132835,9 @@ CUP     ${summary.cupRankRoman}`),
       this._merge.updateCascades(dtSeconds, this._dragging);
       this._mergeVfx.update(dtSeconds);
       if (this._dragging) {
-        this._merge.updateMagnetism(this._dragging, this._lastPointer.x, this._lastPointer.y, dtSeconds);
+        this._merge.extracting = this._pileEffort.pulling && !!this._world.dragJoint?.isSuperStrength;
+        this._merge.updateMagnetism(this._dragging.body.weatherLocked ? null : this._dragging, this._lastPointer.x, this._lastPointer.y, dtSeconds);
+        this._merge.extracting = false;
       } else {
         this._merge.updateMagnetism(null, void 0, void 0, dtSeconds);
       }
@@ -130933,6 +132867,7 @@ CUP     ${summary.cupRankRoman}`),
         }
       }
       const isPhysicsStrained = this._isStuckState || Boolean(this._world.dragJoint && this._world.dragJoint.strain > 0.75) || Boolean(this._draggingCaesar && this._caesar.isTrapped);
+      this._tetherSystem.pullingPile = this._pileEffort.pulling && !!this._dragging;
       this._tetherSystem.update(
         dtSeconds,
         isPhysicsStrained,
@@ -131143,7 +133078,7 @@ CUP     ${summary.cupRankRoman}`),
           this._items.delete(item);
           continue;
         }
-        if (item.runWeightless && item.body) item.body.gravityScale = 0.08;
+        if (item.runWeightless && item.body) item.body.gravityScale = 0;
         if (item.type !== ItemType.SEED && !item.isKeyMagnetizing && item.body && item.body.gravityScale !== 1 && !item.runWeightless) {
           item.body.gravityScale = 1;
           item.body.wake();
@@ -131156,7 +133091,7 @@ CUP     ${summary.cupRankRoman}`),
         this._caesar.setDragTarget(targetWorld.x, targetWorld.y);
       }
       this._caesar.isInSeedSanctuary = Boolean(this.isSeedSeaActive);
-      this._caesar.update(dtMs, this._world, Boolean(this._cauldronMode?.isActive));
+      this._caesar.update(dtMs, this._world, Boolean(this._cauldronMode?.isActive), stormMobility);
       if (!this.isSeedSeaActive && this._caesar.swimMode !== "none") {
         this._caesar.swimMode = "none";
         this._caesar.isSubmerged = false;
@@ -131353,9 +133288,8 @@ CUP     ${summary.cupRankRoman}`),
               this._caesar.isSubmerged = !isShallowSeeds || this._draggingCaesar;
               const entrySpeed = Math.hypot(this._caesar.body.velocity.x, this._caesar.body.velocity.y);
               this._caesar.dolphinMomentum = Math.min(1, Math.max(this._caesar.dolphinMomentum, entrySpeed / 380));
-              const diveDirX = Math.abs(this._caesar.body.velocity.x) > 15 ? Math.sign(this._caesar.body.velocity.x) : this._caesar.facingLeft ? -1 : 1;
-              this._caesar.body.velocity.x = diveDirX * Math.max(Math.abs(this._caesar.body.velocity.x), Math.min(310, entrySpeed * 0.62));
-              this._caesar.body.velocity.y = Math.max(220, this._caesar.body.velocity.y * 0.85);
+              this._caesar.body.velocity.x *= 0.92;
+              this._caesar.body.velocity.y = Math.max(180, this._caesar.body.velocity.y * 0.85);
             } else if (isSignificantWaterEntry) {
               this._caesar.body.velocity.y *= 0.35;
             }
@@ -131439,16 +133373,37 @@ CUP     ${summary.cupRankRoman}`),
               while (ang > Math.PI) ang -= Math.PI * 2;
               return ang;
             };
+            const setSwimFacingLeft = (nextLeft) => {
+              const wasLeft = this._caesar.facingLeft;
+              if (wasLeft === nextLeft) return;
+              if (!isSurfaceBackstroke) {
+                const oldOffset = wasLeft ? Math.PI * 3 / 4 : Math.PI / 4;
+                const newOffset = nextLeft ? Math.PI * 3 / 4 : Math.PI / 4;
+                const noseWorldAngle = this._caesar.view.rotation - oldOffset;
+                let compensated = noseWorldAngle + newOffset;
+                while (compensated < -Math.PI) compensated += Math.PI * 2;
+                while (compensated > Math.PI) compensated -= Math.PI * 2;
+                this._caesar.view.rotation = compensated;
+              }
+              this._caesar.setFacingLeft(nextLeft);
+            };
             if (this._draggingCaesar) {
               const targetWorld = this._worldContainer.toLocal(this._caesarDragScreenPos);
               const pullDx = targetWorld.x - caesarX;
               const pullDy = targetWorld.y - caesarY;
               const pullDist = Math.hypot(pullDx, pullDy);
-              const flipDeadzone = this._dolphinDiveTimer > 0.4 ? 48 : 14;
-              if (pullDx > flipDeadzone) {
-                this._caesar.setFacingLeft(false);
-              } else if (pullDx < -flipDeadzone) {
-                this._caesar.setFacingLeft(true);
+              if (this._dolphinDiveTimer > 0.15) {
+                if (Math.abs(pullDx) > 65 && Math.abs(pullDx) > Math.abs(pullDy) * 0.85) {
+                  setSwimFacingLeft(pullDx < 0);
+                }
+              } else {
+                const isMostlyVerticalPull = Math.abs(pullDy) > Math.abs(pullDx) * 1.4;
+                const flipDeadzone = isMostlyVerticalPull ? 34 : 22;
+                if (pullDx > flipDeadzone) {
+                  setSwimFacingLeft(false);
+                } else if (pullDx < -flipDeadzone) {
+                  setSwimFacingLeft(true);
+                }
               }
               if (isSurfaceBackstroke) {
                 let diff = 0 - this._caesar.view.rotation;
@@ -131461,11 +133416,22 @@ CUP     ${summary.cupRankRoman}`),
                 const steerWeight = pullFactor;
                 let targetAngle = 0;
                 let rotRate = 5;
-                if (this._dolphinDiveTimer > 0.35 && swimSpeed > 30) {
-                  const diveVx = Math.abs(curVx) > 15 ? curVx : this._caesar.facingLeft ? -60 : 60;
-                  const diveVy = Math.max(30, curVy);
-                  targetAngle = calcSwimSpriteAngle(diveVx, diveVy);
-                  rotRate = 5;
+                const diveBlend = Math.max(0, Math.min(1, this._dolphinDiveTimer / 0.55));
+                if (diveBlend > 0.01 && swimSpeed > 25) {
+                  const vLen = Math.hypot(curVx, Math.max(20, curVy)) || 1;
+                  const vnx = curVx / vLen;
+                  const vny = Math.max(20, curVy) / vLen;
+                  if (steerWeight > 0.05 && pullDist > 1) {
+                    const pnx = pullDx / pullDist;
+                    const pny = pullDy / pullDist;
+                    const bx = vnx * diveBlend + pnx * (1 - diveBlend);
+                    const by = vny * diveBlend + pny * (1 - diveBlend);
+                    targetAngle = calcSwimSpriteAngle(bx, by);
+                    rotRate = 4.5 + (1 - diveBlend) * steerWeight * 3.5;
+                  } else {
+                    targetAngle = calcSwimSpriteAngle(vnx, vny);
+                    rotRate = 5;
+                  }
                 } else if (steerWeight > 0.05) {
                   targetAngle = calcSwimSpriteAngle(pullDx, pullDy);
                   rotRate = 4 + steerWeight * 4;
@@ -131562,8 +133528,10 @@ CUP     ${summary.cupRankRoman}`),
                   if (floorMargin < 36) {
                     const scoop = Math.max(0, (36 - floorMargin) / 36);
                     userVerticalForce -= scoop * 1800;
-                    const fwdDir = this._caesar.facingLeft ? -1 : 1;
-                    this._caesar.body.velocity.x += fwdDir * 180 * dtSeconds;
+                    const fwdDir = Math.abs(curVx) > 20 ? Math.sign(curVx) : Math.abs(dragDx) > 15 ? Math.sign(dragDx) : 0;
+                    if (fwdDir !== 0) {
+                      this._caesar.body.velocity.x += fwdDir * 140 * dtSeconds;
+                    }
                   }
                 } else {
                   userVerticalForce = 3200;
@@ -131725,9 +133693,8 @@ CUP     ${summary.cupRankRoman}`),
                     this._dolphinDiveTimer = isShallowSeeds ? 0 : 0.85;
                     const entrySpeed = Math.hypot(this._caesar.body.velocity.x, this._caesar.body.velocity.y);
                     this._caesar.dolphinMomentum = Math.min(1, Math.max(this._caesar.dolphinMomentum, entrySpeed / 360));
-                    const diveDirX = Math.abs(this._caesar.body.velocity.x) > 15 ? Math.sign(this._caesar.body.velocity.x) : this._caesar.facingLeft ? -1 : 1;
-                    this._caesar.body.velocity.x = diveDirX * Math.max(Math.abs(this._caesar.body.velocity.x), Math.min(310, entrySpeed * 0.62));
-                    this._caesar.body.velocity.y = Math.max(220, this._caesar.body.velocity.y * 0.85);
+                    this._caesar.body.velocity.x *= 0.92;
+                    this._caesar.body.velocity.y = Math.max(180, this._caesar.body.velocity.y * 0.85);
                   }
                   if (touchesAnySeed) {
                     this._triggerSplash(caesarX, this._seedSeaSurfaceY, false);
@@ -131822,17 +133789,28 @@ CUP     ${summary.cupRankRoman}`),
         const seedHasPressure = new Uint8Array(numSeeds);
         const seedFlowDir = new Int8Array(numSeeds);
         const seedGrounded = new Uint8Array(numSeeds);
-        const NUM_FLUID_BINS = 12;
+        const NUM_FLUID_BINS = 10;
         const fluidSpanW = Math.max(1, maxX_r - minX_r);
-        const binCounts = new Int32Array(NUM_FLUID_BINS);
         const binMinY = new Float32Array(NUM_FLUID_BINS);
-        for (let b = 0; b < NUM_FLUID_BINS; b++) binMinY[b] = maxY_r;
+        const binHasCaesar = new Uint8Array(NUM_FLUID_BINS);
+        const caesarInFluidZone = inSeaChamber && caesarY >= this._seedSeaSurfaceY - 24;
+        for (let b = 0; b < NUM_FLUID_BINS; b++) {
+          binMinY[b] = maxY_r;
+          if (caesarInFluidZone) {
+            const binLeft = minX_r + b / NUM_FLUID_BINS * fluidSpanW;
+            const binRight = minX_r + (b + 1) / NUM_FLUID_BINS * fluidSpanW;
+            if (binRight >= caesarX - 42 && binLeft <= caesarX + 42) {
+              binHasCaesar[b] = 1;
+            }
+          }
+        }
         for (let i = 0; i < numSeeds; i++) {
           const s = this._granularSeeds[i];
+          if (s.y < this._seedSeaSurfaceY - 12) continue;
           const bin = Math.max(0, Math.min(NUM_FLUID_BINS - 1, Math.floor((s.x - minX_r) / fluidSpanW * NUM_FLUID_BINS)));
-          binCounts[bin]++;
           if (s.y < binMinY[bin]) binMinY[bin] = s.y;
         }
+        const SURFACE_LEVEL_DEADZONE = SEED_DIAMETER * 1.5;
         for (let i = 0; i < numSeeds; i++) {
           const s = this._granularSeeds[i];
           if (s.caesarGhostTimer && s.caesarGhostTimer > 0) {
@@ -131852,26 +133830,24 @@ CUP     ${summary.cupRankRoman}`),
           const isInAir = s.y < this._seedSeaSurfaceY - 12;
           let hasPressureGradient = false;
           let flowDir = 0;
-          if (numSeeds >= 8) {
+          if (numSeeds >= 10 && !isInAir) {
             const bin = Math.max(0, Math.min(NUM_FLUID_BINS - 1, Math.floor((s.x - minX_r) / fluidSpanW * NUM_FLUID_BINS)));
-            const myCount = binCounts[bin];
-            const depthRatio = Math.max(0.45, 1 - Math.max(0, s.y - binMinY[bin]) / Math.max(36, maxY_r - binMinY[bin]));
+            const myTopY = binMinY[bin];
+            const depthRatio = Math.max(0.25, 1 - Math.max(0, s.y - myTopY) / Math.max(48, maxY_r - myTopY));
             let pressureAx = 0;
-            if (bin > 0) {
-              const diffL1 = myCount - binCounts[bin - 1];
-              const diffL2 = bin > 1 ? myCount - binCounts[bin - 2] : 0;
-              if (diffL1 >= 2 || diffL2 >= 4) {
-                pressureAx -= Math.min(540, Math.max((diffL1 - 1) * 58, (diffL2 - 3) * 38)) * depthRatio;
+            if (bin > 0 && binHasCaesar[bin - 1] === 0) {
+              const dropL = binMinY[bin - 1] - myTopY;
+              if (dropL > SURFACE_LEVEL_DEADZONE) {
+                pressureAx -= Math.min(240, (dropL - SURFACE_LEVEL_DEADZONE) * 4.2) * depthRatio;
               }
             }
-            if (bin < NUM_FLUID_BINS - 1) {
-              const diffR1 = myCount - binCounts[bin + 1];
-              const diffR2 = bin < NUM_FLUID_BINS - 2 ? myCount - binCounts[bin + 2] : 0;
-              if (diffR1 >= 2 || diffR2 >= 4) {
-                pressureAx += Math.min(540, Math.max((diffR1 - 1) * 58, (diffR2 - 3) * 38)) * depthRatio;
+            if (bin < NUM_FLUID_BINS - 1 && binHasCaesar[bin + 1] === 0) {
+              const dropR = binMinY[bin + 1] - myTopY;
+              if (dropR > SURFACE_LEVEL_DEADZONE) {
+                pressureAx += Math.min(240, (dropR - SURFACE_LEVEL_DEADZONE) * 4.2) * depthRatio;
               }
             }
-            if (Math.abs(pressureAx) > 10) {
+            if (Math.abs(pressureAx) > 8) {
               s.vx += pressureAx * dtSeconds;
               hasPressureGradient = true;
               flowDir = pressureAx > 0 ? 1 : -1;
@@ -131886,16 +133862,17 @@ CUP     ${summary.cupRankRoman}`),
             s.vRot *= Math.pow(0.98, dtSeconds * 60);
           } else {
             if ((isFarAway || !isCaesarMoving2) && !hasPressureGradient) {
-              s.vx *= Math.pow(0.86, dtSeconds * 60);
-              s.vy *= Math.pow(0.86, dtSeconds * 60);
-              s.vRot *= Math.pow(0.82, dtSeconds * 60);
-              if (Math.abs(s.vx) < 1.5) s.vx = 0;
+              s.vx *= Math.pow(0.84, dtSeconds * 60);
+              s.vy *= Math.pow(0.84, dtSeconds * 60);
+              s.vRot *= Math.pow(0.78, dtSeconds * 60);
+              if (Math.abs(s.vx) < 2) s.vx = 0;
+              if (Math.abs(s.vRot) < 0.05) s.vRot = 0;
             } else {
-              const dampX = hasPressureGradient ? 0.96 : isCaesarMoving2 ? 0.93 : 0.88;
-              const dampY = hasPressureGradient ? 0.93 : isCaesarMoving2 ? 0.91 : 0.86;
+              const dampX = hasPressureGradient ? 0.92 : isCaesarMoving2 ? 0.9 : 0.85;
+              const dampY = hasPressureGradient ? 0.9 : isCaesarMoving2 ? 0.89 : 0.84;
               s.vx *= Math.pow(dampX, dtSeconds * 60);
               s.vy *= Math.pow(dampY, dtSeconds * 60);
-              s.vRot *= Math.pow(0.9, dtSeconds * 60);
+              s.vRot *= Math.pow(0.85, dtSeconds * 60);
             }
             if (s.y < maxY_r - 0.5) {
               s.vy += 1450 * dtSeconds;
@@ -131907,11 +133884,13 @@ CUP     ${summary.cupRankRoman}`),
             const ny = dy / distToCaesar;
             const tangentX = -ny;
             const tangentY = nx;
-            const swirlStrength = Math.max(0, 1 - distToCaesar / cBroadphaseR) * 0.35;
-            s.vx += (cvx * 0.25 + tangentX * caesarSpeed * 0.3) * swirlStrength;
-            s.vy += (cvy * 0.25 + tangentY * caesarSpeed * 0.3) * swirlStrength;
-            s.vRot += (Math.random() - 0.5) * 18 * swirlStrength;
+            const swirlStrength = Math.max(0, 1 - distToCaesar / cBroadphaseR) * 0.3;
+            s.vx += (cvx * 0.22 + tangentX * caesarSpeed * 0.25) * swirlStrength;
+            s.vy += (cvy * 0.22 + tangentY * caesarSpeed * 0.25) * swirlStrength;
+            s.vRot += (Math.random() - 0.5) * 12 * swirlStrength;
           }
+          s.vx = Math.max(-420, Math.min(420, s.vx));
+          s.vy = Math.max(-520, Math.min(520, s.vy));
           s.x += s.vx * dtSeconds;
           s.y += s.vy * dtSeconds;
           s.rot += s.vRot * dtSeconds;
@@ -131940,9 +133919,9 @@ CUP     ${summary.cupRankRoman}`),
                 if (overlap > 0.05) {
                   let pnx = pdx / pDist;
                   let pny = pdy / pDist;
-                  const pairMoving = Math.abs(s1.vx) + Math.abs(s1.vy) + Math.abs(s2.vx) + Math.abs(s2.vy) > 12;
+                  const upperVy = s1.y < s2.y ? s1.vy : s2.vy;
                   const pairHasPressure = seedHasPressure[i] === 1 || seedHasPressure[j] === 1;
-                  if (iter === 0 && Math.abs(pnx) < 0.88 && (overlap > 0.25 || pairMoving || pairHasPressure)) {
+                  if (iter === 0 && Math.abs(pnx) < 0.72 && overlap > 0.35 && (pairHasPressure || upperVy > 25)) {
                     let slipDir = 0;
                     const avgX = (s1.x + s2.x) * 0.5;
                     const upperFlow = s1.y < s2.y ? seedFlowDir[i] : seedFlowDir[j];
@@ -131955,18 +133934,13 @@ CUP     ${summary.cupRankRoman}`),
                     } else {
                       slipDir = pdx >= 0 ? 1 : -1;
                     }
-                    const slipAmount = Math.max(0.12, overlap - 0.12) * (pairHasPressure ? 0.58 : 0.42);
-                    const slipVel = pairHasPressure ? 92 : pairMoving ? 48 : 22;
+                    const slipAmount = Math.min(2, (overlap - 0.35) * (pairHasPressure ? 0.34 : 0.22));
                     if (s1.y < s2.y) {
                       s1.x -= slipDir * slipAmount;
-                      s1.vx -= slipDir * slipVel * dtSeconds;
-                      s2.x += slipDir * (slipAmount * 0.25);
-                      s2.vx += slipDir * (slipVel * 0.35) * dtSeconds;
+                      s2.x += slipDir * (slipAmount * 0.2);
                     } else {
                       s2.x += slipDir * slipAmount;
-                      s2.vx += slipDir * slipVel * dtSeconds;
-                      s1.x -= slipDir * (slipAmount * 0.25);
-                      s1.vx -= slipDir * (slipVel * 0.35) * dtSeconds;
+                      s1.x -= slipDir * (slipAmount * 0.2);
                     }
                   }
                   const shift = 0.42 * (overlap - 0.05);
@@ -131978,8 +133952,8 @@ CUP     ${summary.cupRankRoman}`),
                   const vRelY = s2.vy - s1.vy;
                   const vDotN = vRelX * pnx + vRelY * pny;
                   if (vDotN < 0) {
-                    const impulseX = pnx * vDotN * 0.14;
-                    const impulseY = pny * vDotN * 0.42;
+                    const impulseX = pnx * vDotN * 0.3;
+                    const impulseY = pny * vDotN * 0.45;
                     s1.vx += impulseX;
                     s1.vy += impulseY;
                     s2.vx -= impulseX;
@@ -131996,15 +133970,15 @@ CUP     ${summary.cupRankRoman}`),
             const localMax = localBounds ? localBounds.maxX - SEED_RADIUS : maxX_r;
             if (s.x < localMin) {
               s.x = localMin;
-              s.vx = Math.abs(s.vx) * 0.2;
+              s.vx = Math.abs(s.vx) * 0.15;
             } else if (s.x > localMax) {
               s.x = localMax;
-              s.vx = -Math.abs(s.vx) * 0.2;
+              s.vx = -Math.abs(s.vx) * 0.15;
             }
             if (s.y > maxY_r) {
               s.y = maxY_r;
               if (s.vy > 0) s.vy = 0;
-              s.vx *= 0.985;
+              s.vx *= seedHasPressure[i] === 1 ? 0.96 : 0.9;
             } else if (s.y < minY_r) {
               s.y = minY_r;
               if (s.vy < 0) s.vy = 0;
@@ -132115,8 +134089,8 @@ CUP     ${summary.cupRankRoman}`),
                       s.vx -= vDotN * worldNormX;
                       s.vy -= vDotN * worldNormY;
                     }
-                    if (iter === 0) {
-                      const pushSpeed = Math.min(65, 20 + caesarSpeed * 0.25);
+                    if (iter === 0 && caesarSpeed > 8) {
+                      const pushSpeed = Math.min(60, caesarSpeed * 0.28);
                       s.vx += worldNormX * pushSpeed;
                       s.vy += worldNormY * pushSpeed;
                     }
@@ -132166,8 +134140,8 @@ CUP     ${summary.cupRankRoman}`),
                     const pushDir = absDx > 4 ? footDx >= 0 ? 1 : -1 : i % 2 === 0 ? 1 : -1;
                     const overlap = footZoneHalfW - absDx;
                     s.x += pushDir * overlap * 0.42;
-                    if (iter === 0) {
-                      s.vx += pushDir * Math.min(80, 25 + Math.abs(cvx) * 0.4);
+                    if (iter === 0 && Math.abs(cvx) > 8) {
+                      s.vx += pushDir * Math.min(70, Math.abs(cvx) * 0.35);
                     }
                   }
                 }
@@ -132601,7 +134575,7 @@ CUP     ${summary.cupRankRoman}`),
         if ((!this._colliderEditor || !this._colliderEditor.isOpen) && !inSandbox) {
           curCh.clampBodyToBounds(this._caesar.body, 20, 30);
         }
-        this._caesar.view.position.set(this._caesar.x, this._caesar.y);
+        this._caesar.view.position.set(this._caesar.x + (stand?.stormShake ?? 0), this._caesar.y);
       }
       for (const item of Array.from(this._items)) {
         if (!item.body || item.body.isStatic || item.merging || item === this._dragging) continue;
@@ -135695,13 +137669,7 @@ CUP     ${summary.cupRankRoman}`),
         {
           reason: modeSummary.reason,
           runSeeds,
-          timeText: modeSummary.timeText,
-          bestText: modeSummary.bestText,
-          isNewBest: modeSummary.isNewBest,
-          wave: modeSummary.wave,
-          merges: modeSummary.merges,
-          cascades: modeSummary.cascades,
-          cupRankRoman: modeSummary.cupRankRoman
+          largestMerge: modeSummary.largestMerge
         },
         () => {
           menuAudio.click();
@@ -135824,9 +137792,9 @@ CUP     ${summary.cupRankRoman}`),
         }
       };
       this._onWindowPointerUpHandler = (e) => {
-        if (this._dragging?.specialKind) {
+        if (this._dragging?.isSpecialArtifact) {
           const global = this._clientToGlobal(e.clientX, e.clientY);
-          this._runCycle?.onSpecialDrop(global.x, global.y);
+          this._dropMagic(global.x, global.y);
         }
         if (this._draggingCaesar || this._dragging || this._isCameraPanning) {
           if (this._colliderEditor && this._colliderEditor.isOpen && (this._colliderEditor.isDraggingVertex || this._colliderEditor.isPanning)) {
@@ -136697,6 +138665,12 @@ CUP     ${summary.cupRankRoman}`),
 
   window.__RUN_STABILITY_BENCHMARK__ = (rounds = 8) => ItemTestBot.runStabilityStressBenchmark(rounds);
   BlackboxLogger.instance.log("scene", "Game initialized");
+  function viewportScale() {
+    const scale = Math.min(window.innerWidth / GAME_W, window.innerHeight / GAME_H);
+    const steps = GAME_W / 9;
+    const density = Math.ceil(scale * (window.devicePixelRatio || 1) * steps) / steps;
+    return { scale, resolution: Math.max(1, Math.min(3, density)) };
+  }
   (async () => {
     const app = new Application();
     await app.init({
@@ -136704,15 +138678,16 @@ CUP     ${summary.cupRankRoman}`),
       height: GAME_H,
       backgroundColor: 1707784,
       antialias: true,
-      resolution: window.devicePixelRatio || 1,
+      resolution: viewportScale().resolution,
       autoDensity: true
     });
     Ticker.shared.start();
     document.body.appendChild(app.canvas);
     const resize = () => {
-      const ww = window.innerWidth;
-      const wh = window.innerHeight;
-      const scale = Math.min(ww / GAME_W, wh / GAME_H);
+      const { scale, resolution } = viewportScale();
+      if (app.renderer.resolution !== resolution) {
+        app.renderer.resize(GAME_W, GAME_H, resolution);
+      }
       app.canvas.style.width = `${GAME_W * scale}px`;
       app.canvas.style.height = `${GAME_H * scale}px`;
     };
