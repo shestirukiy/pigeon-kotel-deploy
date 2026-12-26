@@ -50400,9 +50400,8 @@ ${parts.join("\n")}
 
   extensions.add(browserExt, webworkerExt);
 
-  const __vite_import_meta_env__ = {};
-  const LOCKED_MODE = __vite_import_meta_env__?.VITE_GAME_MODE;
-  const IS_OPTIMIZED_ASSET_BUILD = __vite_import_meta_env__?.VITE_OPTIMIZED_ASSETS === "1";
+  const __vite_import_meta_env__$1 = {};
+  const LOCKED_MODE = __vite_import_meta_env__$1?.VITE_GAME_MODE;
   function resolveInitialGameMode() {
     if (LOCKED_MODE === "cauldron" || LOCKED_MODE === "classic") {
       return LOCKED_MODE;
@@ -50417,6 +50416,10 @@ ${parts.join("\n")}
     if (params.get("mode") === "classic" || Boolean(params.get("editor"))) return "classic";
     return "cauldron";
   }
+  const GAMEPLAY_SCALE = typeof location !== "undefined" && resolveInitialGameMode() === "cauldron" ? 1.25 : 1;
+
+  const __vite_import_meta_env__ = {};
+  const IS_OPTIMIZED_ASSET_BUILD = __vite_import_meta_env__?.VITE_OPTIMIZED_ASSETS === "1";
   function rewriteOptimizedAssetUrl(url) {
     if (!IS_OPTIMIZED_ASSET_BUILD || !url) return url;
     return url.replace(
@@ -51233,6 +51236,9 @@ ${parts.join("\n")}
       }
     }
   };
+  for (const item of Object.values(ITEMS)) {
+    if (item.type <= 17 /* KEY */) item.size *= GAMEPLAY_SCALE;
+  }
   const SPAWN_WEIGHTS = [
     0.01,
     // Колосс (0)
@@ -53035,7 +53041,7 @@ ${parts.join("\n")}
   }
 
   const HEAVY_TETHER_LENGTH = 95;
-  const CUP_ANCHOR_OFFSET = 9.5;
+  const CUP_ANCHOR_OFFSET = 9.5 * GAMEPLAY_SCALE;
   function isSeedBody(body) {
     return body.label === "seed" || body.userRef?.type === ItemType.SEED;
   }
@@ -56208,7 +56214,7 @@ ${parts.join("\n")}
       case ItemType.COIN:
         return new CircleShape(size);
       case ItemType.SEED:
-        return new CircleShape(9.5);
+        return new CircleShape(0.95 * size);
       case ItemType.KEY:
         return compound([
           [
@@ -56499,12 +56505,12 @@ ${parts.join("\n")}
     const grow = ease$1((age - CAT_APPEAR) / 0.16);
     const release = ease$1((age - CAT_LAUNCH) / 0.09);
     const spring = Math.sin(Math.PI * ease$1((age - CAT_LAUNCH) / 0.24));
-    const size = 0.15 + 0.135 * grow;
+    const size = (0.15 + 0.135 * grow) * GAMEPLAY_SCALE;
     const sx = size * (1 + 0.13 * (1 - release) - 0.1 * spring);
     const sy = size * (1 - 0.26 * (1 - release) + 0.12 * spring);
     const jumping = age >= CAT_LAUNCH;
     const feet = sy * (jumping ? 387 : 282);
-    const bottom = Math.min(GAME_H - WALL_W - 10, y + 43 + 54 * release);
+    const bottom = Math.min(GAME_H - WALL_W - 10, y + (43 + 54 * release) * GAMEPLAY_SCALE);
     return { sx, sy, jumping, centerY: bottom - feet };
   }
   function catHull(age, y) {
@@ -56513,7 +56519,7 @@ ${parts.join("\n")}
     const h = p.sy * (p.jumping ? 291 : 201);
     const dy = p.centerY - y + p.sy * (p.jumping ? 12 : 60);
     const points = p.jumping ? [[-0.64, -1], [0.64, -1], [1, -0.5], [0.96, 0.42], [0.64, 1], [-0.64, 1], [-0.96, 0.42], [-1, -0.5]] : [[-0.52, -1], [0.52, -1], [0.8, -0.38], [1, 0.74], [0.86, 1], [-0.86, 1], [-1, 0.74], [-0.8, -0.38]];
-    return new RoundedConvexShape(points.map(([x, v]) => new Vec2(x * w, dy + v * h)), 5, false);
+    return new RoundedConvexShape(points.map(([x, v]) => new Vec2(x * w, dy + v * h)), 5 * GAMEPLAY_SCALE, false);
   }
 
   function cascadeRoom(double) {
@@ -57014,10 +57020,10 @@ ${parts.join("\n")}
 
   const SPECIAL_ART = { "seed_cache": { "source": "seed_cache_v06.png", "size": [56, 58], "mass": 24, "canvas": [640, 640], "pivot": [319.4178800566835, 327.10628455772985], "scale": 0.15104166666666666, "layers": { "body": "seed_cache_body.png", "emission": "seed_cache_emission.png", "glow": "seed_cache_glow.png", "frame": "seed_cache_frame.png", "glass_front": "seed_cache_glass_front.png" }, "windows": [[[160, 275], [172, 254], [186, 237], [206, 220], [216, 216], [231, 217], [245, 221], [281, 226], [341, 227], [379, 222], [414, 212], [425, 214], [432, 218], [442, 228], [459, 250], [472, 271], [489, 312], [493, 335], [493, 351], [489, 377], [481, 402], [471, 422], [460, 435], [433, 448], [396, 457], [355, 462], [303, 462], [258, 456], [212, 444], [185, 430], [169, 416], [162, 406], [152, 383], [147, 352], [147, 327], [152, 298]]], "areaGame": 2487.285332573784, "sha256": "ce911b9a57a58a45935b1c12f1c7b3908e8c6e201e0db04fff4820d2d05f8e79", "outlines": [[[7.186883, -29.922303], [10.207716, -29.318137], [12.926466, -26.750428], [12.171258, -23.578553], [14.890008, -20.859803], [19.874383, -17.990012], [23.348341, -14.21397], [25.462924, -10.437928], [27.879591, -0.62022], [26.671258, 9.197488], [23.499383, 17.202697], [18.363966, 22.94228], [15.041049, 24.905822], [10.207716, 26.56728], [3.108758, 27.624572], [-10.182909, 26.56728], [-17.432909, 23.697488], [-24.078742, 16.296447], [-27.703742, 4.213113], [-27.854784, -0.922303], [-26.948534, -6.208762], [-24.984992, -11.49522], [-22.568326, -15.271262], [-12.146451, -23.578553], [-12.901659, -24.635845], [-12.901659, -26.750428], [-9.880826, -29.469178]]], "parts": [[[-12.901659, -26.750428], [-9.880826, -29.469178], [7.186883, -29.922303], [10.207716, -29.318137], [12.926466, -26.750428], [12.171258, -23.578553]], [[-12.901659, -26.750428], [12.171258, -23.578553], [14.890008, -20.859803]], [[-12.901659, -26.750428], [14.890008, -20.859803], [19.874383, -17.990012], [23.348341, -14.21397], [25.462924, -10.437928], [27.879591, -0.62022], [26.671258, 9.197488], [23.499383, 17.202697], [18.363966, 22.94228], [15.041049, 24.905822], [10.207716, 26.56728], [3.108758, 27.624572], [-12.146451, -23.578553]], [[3.108758, 27.624572], [-10.182909, 26.56728], [-17.432909, 23.697488], [-24.078742, 16.296447], [-27.703742, 4.213113], [-27.854784, -0.922303], [-26.948534, -6.208762], [-24.984992, -11.49522], [-22.568326, -15.271262], [-12.146451, -23.578553]], [[-12.146451, -23.578553], [-12.901659, -24.635845], [-12.901659, -26.750428]]] }, "clepsydra": { "source": "clepsydra_v03.png", "size": [36, 46], "mass": 12, "canvas": [640, 640], "pivot": [319.6873718938287, 319.17489385795983], "scale": 0.11979166666666667, "layers": { "body": "clepsydra_body.png", "emission": "clepsydra_emission.png", "glow": "clepsydra_glow.png", "frame": "clepsydra_frame.png", "glass_front": "clepsydra_glass_front.png" }, "windows": [[[176, 187], [176, 217], [224, 282], [416, 282], [464, 215], [464, 188]], [[464, 424], [415, 356], [224, 357], [176, 422], [176, 451], [464, 451]]], "areaGame": 1389.70842827691, "sha256": "ecd0202d351c4bc9edf56049b2b790001188e1e54bf7fbbdda7410aecfb9c3f3", "outlines": [[[18.605159, -22.541784], [17.527034, -12.718867], [11.53745, -4.453242], [10.579117, -1.578242], [11.417659, 4.411341], [17.527034, 12.796758], [18.485367, 22.739466], [-18.65005, 22.499883], [-17.571925, 12.916549], [-11.46255, 4.411341], [-10.504216, 0.817591], [-11.46255, -4.333451], [-17.691716, -13.078242], [-17.811508, -16.073034], [-18.410466, -16.552201], [-17.811508, -19.906367], [-18.769841, -20.984492], [-18.410466, -22.661576]]], "parts": [[[-18.769841, -20.984492], [-18.410466, -22.661576], [18.605159, -22.541784], [17.527034, -12.718867], [11.53745, -4.453242]], [[-18.769841, -20.984492], [11.53745, -4.453242], [10.579117, -1.578242]], [[-18.769841, -20.984492], [10.579117, -1.578242], [11.417659, 4.411341]], [[-18.769841, -20.984492], [11.417659, 4.411341], [17.527034, 12.796758], [-17.811508, -19.906367]], [[17.527034, 12.796758], [18.485367, 22.739466], [-18.65005, 22.499883], [-17.571925, 12.916549], [-11.46255, 4.411341]], [[17.527034, 12.796758], [-11.46255, 4.411341], [-10.504216, 0.817591]], [[17.527034, 12.796758], [-10.504216, 0.817591], [-11.46255, -4.333451]], [[17.527034, 12.796758], [-11.46255, -4.333451], [-17.691716, -13.078242], [-17.811508, -16.073034], [-17.811508, -19.906367]], [[-17.811508, -16.073034], [-18.410466, -16.552201], [-17.811508, -19.906367]]] }, "explosion": { "source": "explosion_v03.png", "size": [52, 54], "mass": 28, "canvas": [640, 640], "pivot": [319.15078326759493, 339.56418773780524], "scale": 0.140625, "layers": { "body": "explosion_body.png", "emission": "explosion_emission.png", "glow": "explosion_glow.png" }, "windows": [], "areaGame": 2033.0386962890625, "sha256": "0b04660c5fa05012ac48776efcebbac0c1d2e783634b372bfdd04809b6e9737d", "outlines": [[[-5.505579, -29.610589], [9.400671, -29.048089], [10.385046, -27.782464], [10.666296, -24.969964], [11.650671, -24.126214], [11.228796, -21.313714], [12.775671, -16.251214], [19.244421, -11.751214], [22.056921, -8.376214], [25.010046, -0.641839], [25.291296, 6.530036], [23.603796, 12.436286], [18.963171, 18.623786], [19.244421, 19.748786], [18.119421, 21.998786], [12.353796, 23.405036], [5.603796, 23.967536], [-6.630579, 23.826911], [-16.333704, 22.701911], [-18.302454, 21.858161], [-19.286829, 19.748786], [-19.005579, 18.623786], [-23.083704, 13.561286], [-25.474329, 5.545661], [-24.349329, -3.313714], [-20.552454, -10.626214], [-12.818079, -16.251214], [-11.271204, -21.594964], [-11.833704, -23.704339], [-10.708704, -24.969964], [-9.724329, -28.907464]]], "parts": [[[-10.708704, -24.969964], [-9.724329, -28.907464], [-5.505579, -29.610589], [9.400671, -29.048089], [10.385046, -27.782464], [10.666296, -24.969964]], [[-10.708704, -24.969964], [10.666296, -24.969964], [11.650671, -24.126214], [11.228796, -21.313714]], [[-10.708704, -24.969964], [11.228796, -21.313714], [12.775671, -16.251214]], [[-10.708704, -24.969964], [12.775671, -16.251214], [19.244421, -11.751214], [22.056921, -8.376214], [25.010046, -0.641839], [25.291296, 6.530036], [23.603796, 12.436286], [18.963171, 18.623786]], [[-10.708704, -24.969964], [18.963171, 18.623786], [19.244421, 19.748786], [18.119421, 21.998786], [12.353796, 23.405036], [5.603796, 23.967536], [-6.630579, 23.826911], [-16.333704, 22.701911], [-18.302454, 21.858161], [-11.271204, -21.594964]], [[-18.302454, 21.858161], [-19.286829, 19.748786], [-19.005579, 18.623786]], [[-19.005579, 18.623786], [-23.083704, 13.561286], [-25.474329, 5.545661], [-24.349329, -3.313714], [-20.552454, -10.626214], [-12.818079, -16.251214]], [[-19.005579, 18.623786], [-12.818079, -16.251214], [-11.271204, -21.594964], [-18.302454, 21.858161]], [[-11.271204, -21.594964], [-11.833704, -23.704339], [-10.708704, -24.969964]]] }, "janus_mask": { "source": "janus_mask_v15.png", "size": [44, 54], "mass": 18, "canvas": [640, 640], "pivot": [319.3940913579962, 325.8425233160024], "scale": 0.140625, "layers": { "body": "janus_mask_body.png", "emission": "janus_mask_emission.png", "glow": "janus_mask_glow.png" }, "windows": [], "areaGame": 1715.376708984375, "sha256": "599b1a4087228b697921c2d601346e22bb856d6911584777baebdd69f6b9a757", "outlines": [[[0.928956, -27.68098], [6.975831, -25.14973], [13.725831, -19.102855], [19.350831, -8.83723], [21.319581, -0.11848], [20.757081, 8.31902], [19.210206, 12.959645], [16.819581, 17.03777], [10.069581, 22.803395], [0.928956, 25.897145], [-6.946044, 24.209645], [-13.836669, 20.272145], [-18.899169, 13.803395], [-21.430419, 4.522145], [-20.305419, -6.02473], [-15.805419, -16.290355], [-8.774169, -24.02473], [-1.039794, -27.68098]]], "parts": [[[-8.774169, -24.02473], [-1.039794, -27.68098], [0.928956, -27.68098], [6.975831, -25.14973], [13.725831, -19.102855], [19.350831, -8.83723], [21.319581, -0.11848], [20.757081, 8.31902], [19.210206, 12.959645], [16.819581, 17.03777], [10.069581, 22.803395], [0.928956, 25.897145], [-6.946044, 24.209645], [-13.836669, 20.272145], [-18.899169, 13.803395], [-21.430419, 4.522145], [-20.305419, -6.02473], [-15.805419, -16.290355]]] }, "erase_copies": { "source": "erase_copies_v04.png", "size": [50, 48], "mass": 32, "canvas": [640, 640], "pivot": [319.17849641068256, 344.98991120367754], "scale": 0.13020833333333334, "layers": { "body": "erase_copies_body.png", "emission": "erase_copies_emission.png", "glow": "erase_copies_glow.png" }, "windows": [], "areaGame": 1591.432359483507, "sha256": "8b53cab3e97436dd74a5236e1553ed2e00e623f1e1f38fdebf541fc80357261a", "outlines": [[[10.523633, -26.561186], [16.2528, -18.878895], [13.518425, -10.154936], [9.742383, -7.420561], [9.091342, -1.691395], [10.0028, 0.391939], [17.685092, 1314e-6], [20.679883, 0.652355], [24.0653, 8.204439], [23.804883, 12.110689], [24.84655, 16.407564], [24.455925, 19.662772], [-18.773242, 20.053397], [-24.502408, 19.532564], [-23.981575, 8.204439], [-20.596158, 0.652355], [-17.601367, 1314e-6], [-9.919075, 0.391939], [-9.007617, -1.691395], [-9.658658, -7.290353], [-13.4347, -10.154936], [-16.169075, -18.878895], [-10.439908, -26.561186]]], "parts": [[[-16.169075, -18.878895], [-10.439908, -26.561186], [10.523633, -26.561186], [16.2528, -18.878895], [13.518425, -10.154936], [9.742383, -7.420561]], [[-16.169075, -18.878895], [9.742383, -7.420561], [9.091342, -1.691395]], [[-16.169075, -18.878895], [9.091342, -1.691395], [10.0028, 0.391939], [-9.658658, -7.290353], [-13.4347, -10.154936]], [[10.0028, 0.391939], [17.685092, 1314e-6], [20.679883, 0.652355], [24.0653, 8.204439], [23.804883, 12.110689]], [[10.0028, 0.391939], [23.804883, 12.110689], [24.84655, 16.407564], [24.455925, 19.662772], [-18.773242, 20.053397], [-24.502408, 19.532564], [-23.981575, 8.204439], [-20.596158, 0.652355], [-9.919075, 0.391939]], [[-20.596158, 0.652355], [-17.601367, 1314e-6], [-9.919075, 0.391939]], [[10.0028, 0.391939], [-9.919075, 0.391939], [-9.007617, -1.691395]], [[10.0028, 0.391939], [-9.007617, -1.691395], [-9.658658, -7.290353]]] }, "fortune_die": { "source": "fortune_die_v06.png", "size": [28, 28], "mass": 5, "canvas": [640, 640], "pivot": [320.49554938124095, 318.18272444208253], "scale": 0.07291666666666667, "layers": { "body": "fortune_die_body.png", "emission": "fortune_die_emission.png", "glow": "fortune_die_glow.png" }, "windows": [], "areaGame": 745.3492296006946, "sha256": "8babe8ec6f5953d8039a49706e8045b1fb49293ff116bbe9fd50b0debb540f52", "outlines": [[[-10.681967, -13.794574], [10.6097, -13.794574], [13.307616, -11.534157], [13.818033, -10.440407], [13.818033, 10.924176], [11.411783, 13.622093], [-10.536134, 13.986676], [-13.525717, 11.653343], [-13.963217, -10.58624], [-11.848634, -13.138324]]], "parts": [[[-13.963217, -10.58624], [-11.848634, -13.138324], [-10.681967, -13.794574], [10.6097, -13.794574], [13.307616, -11.534157], [13.818033, -10.440407], [13.818033, 10.924176], [11.411783, 13.622093], [-10.536134, 13.986676], [-13.525717, 11.653343]]] }, "weightless": { "source": "weightless_v12.png", "size": [54, 62], "mass": 38, "canvas": [640, 640], "pivot": [319.7055759921494, 345.85607277498485], "scale": 0.16145833333333334, "layers": { "body": "weightless_body.png", "emission": "weightless_emission.png", "glow": "weightless_glow.png" }, "windows": [], "areaGame": 2377.5651991102436, "sha256": "7f09a18374836b6f90f4933d3783706ff5806d6ede94cdecb16ee439811d6160", "outlines": [[[-3.666004, -35.01322], [6.505871, -34.690303], [13.125662, -32.752803], [15.870454, -29.846553], [17.000662, -24.518428], [14.094412, -16.929887], [20.552746, -10.633012], [22.974621, -7.242387], [25.719412, -1.268428], [26.849621, 4.70553], [26.688162, 9.872197], [25.073579, 15.846155], [22.651704, 20.20553], [18.453787, 24.403447], [8.281912, 26.340947], [-11.577463, 26.01803], [-18.520171, 24.403447], [-23.525379, 19.075322], [-26.593088, 11.002405], [-26.593088, 1.960738], [-24.978504, -3.528845], [-22.395171, -8.372595], [-14.322254, -16.60697], [-14.322254, -18.060095], [-16.905588, -23.38822], [-17.067046, -25.810095], [-15.936838, -29.846553], [-12.707671, -33.07572]], [[-10.285796, -23.872595], [-8.186838, -22.096553], [-2.535796, -22.742387], [2.469412, -22.742387], [8.120454, -22.096553], [10.057954, -23.711137], [10.542329, -25.164262], [10.219412, -27.424678], [8.766287, -29.039262], [5.214204, -30.008012], [1.016287, -30.330928], [-7.863921, -29.523637], [-9.801421, -28.23197], [-10.608713, -26.29447]]], "parts": [[[-17.067046, -25.810095], [-10.608713, -26.29447], [-10.285796, -23.872595]], [[-17.067046, -25.810095], [-10.285796, -23.872595], [-8.186838, -22.096553], [-16.905588, -23.38822]], [[-8.186838, -22.096553], [-2.535796, -22.742387], [2.469412, -22.742387], [8.120454, -22.096553], [14.094412, -16.929887]], [[-9.801421, -28.23197], [-10.608713, -26.29447], [-17.067046, -25.810095], [-15.936838, -29.846553], [-12.707671, -33.07572]], [[-9.801421, -28.23197], [-12.707671, -33.07572], [-3.666004, -35.01322], [-7.863921, -29.523637]], [[-3.666004, -35.01322], [6.505871, -34.690303], [13.125662, -32.752803], [15.870454, -29.846553], [5.214204, -30.008012], [1.016287, -30.330928]], [[15.870454, -29.846553], [17.000662, -24.518428], [14.094412, -16.929887], [10.542329, -25.164262], [10.219412, -27.424678]], [[14.094412, -16.929887], [20.552746, -10.633012], [22.974621, -7.242387], [25.719412, -1.268428], [26.849621, 4.70553], [26.688162, 9.872197], [25.073579, 15.846155], [22.651704, 20.20553], [18.453787, 24.403447], [8.281912, 26.340947], [-11.577463, 26.01803], [-18.520171, 24.403447], [-23.525379, 19.075322], [-26.593088, 11.002405], [-26.593088, 1.960738], [-24.978504, -3.528845], [-22.395171, -8.372595], [-14.322254, -16.60697]], [[14.094412, -16.929887], [-14.322254, -16.60697], [-14.322254, -18.060095]], [[14.094412, -16.929887], [-14.322254, -18.060095], [-16.905588, -23.38822], [-8.186838, -22.096553]], [[14.094412, -16.929887], [8.120454, -22.096553], [10.057954, -23.711137]], [[14.094412, -16.929887], [10.057954, -23.711137], [10.542329, -25.164262]], [[1.016287, -30.330928], [-7.863921, -29.523637], [-3.666004, -35.01322]], [[15.870454, -29.846553], [10.219412, -27.424678], [8.766287, -29.039262]], [[15.870454, -29.846553], [8.766287, -29.039262], [5.214204, -30.008012]]] }, "mars_shield": { "source": "mars_shield_v04.png", "size": [76, 82], "mass": 52, "canvas": [640, 640], "pivot": [319.13977660385814, 292.07668638390464], "scale": 0.21354166666666666, "layers": { "body": "mars_shield_body.png", "emission": "mars_shield_emission.png", "glow": "mars_shield_glow.png" }, "windows": [], "areaGame": 4613.835191514756, "sha256": "9e0cfeab161b7a87adfe183faefd62635e705306b42c82b64e26c8cceb09a687", "outlines": [[[32.214944, -27.136167], [37.980569, -17.313251], [37.767027, -10.907001], [33.06911, 11.087791], [29.652444, 17.921124], [19.615985, 32.014874], [15.558694, 36.499249], [3.173277, 45.681541], [0.397235, 46.535708], [-2.592348, 45.895083], [-17.113181, 35.004458], [-19.675681, 32.014874], [-31.206931, 15.358624], [-34.623598, 5.108624], [-37.826723, -11.120542], [-37.826723, -18.167417], [-31.634015, -27.990334], [-27.363181, -33.115334], [-25.441306, -34.183042], [20.470152, -34.823667], [26.022235, -33.969501]]], "parts": [[[20.470152, -34.823667], [26.022235, -33.969501], [32.214944, -27.136167], [37.980569, -17.313251], [37.767027, -10.907001], [33.06911, 11.087791], [29.652444, 17.921124], [19.615985, 32.014874], [15.558694, 36.499249], [3.173277, 45.681541], [0.397235, 46.535708], [-2.592348, 45.895083], [-17.113181, 35.004458], [-19.675681, 32.014874], [-31.206931, 15.358624], [-34.623598, 5.108624], [-37.826723, -11.120542], [-37.826723, -18.167417], [-31.634015, -27.990334], [-27.363181, -33.115334]], [[20.470152, -34.823667], [-27.363181, -33.115334], [-25.441306, -34.183042]]] } };
 
-  const CANONICAL_SEED_TARGET_H = 24;
+  const CANONICAL_SEED_TARGET_H = 24 * GAMEPLAY_SCALE;
   const CANONICAL_SEED_SCALE = CANONICAL_SEED_TARGET_H / 96;
   function specialItemScale(_kind) {
-    return 1;
+    return GAMEPLAY_SCALE;
   }
 
   function isSpecialItemTarget(type) {
@@ -57687,8 +57693,8 @@ ${parts.join("\n")}
 
   const PAPER_MASS = 8;
   function configurePaper(body) {
-    const shape = new RoundedConvexShape([], 5, false);
-    shape.setBox(15, 27);
+    const shape = new RoundedConvexShape([], 5 * GAMEPLAY_SCALE, false);
+    shape.setBox(15 * GAMEPLAY_SCALE, 27 * GAMEPLAY_SCALE);
     const data = shape.computeMassData(1);
     body.setShape(shape);
     body.mass = PAPER_MASS;
@@ -57957,7 +57963,7 @@ ${parts.join("\n")}
       this.config = {
         ...this.config,
         label: "Scroll",
-        size: 32,
+        size: 32 * GAMEPLAY_SCALE,
         physics: { ...this.config.physics, mass: PAPER_MASS }
       };
       const index = this.view.getChildIndex(this._highlight);
@@ -57972,7 +57978,7 @@ ${parts.join("\n")}
       if (this.isPaper) {
         this._sprite.visible = this._label.visible = false;
         this._seedSprite.visible = true;
-        this._seedSprite.scale.set(0.2);
+        this._seedSprite.scale.set(0.2 * GAMEPLAY_SCALE);
         return;
       }
       if (this.specialKind) {
@@ -84414,13 +84420,22 @@ ${parts.join("\n")}
         console.warn("Failed to load custom colliders in Caesar", e);
       }
     }
+    _poseParts = CAESAR_PARTS;
+    _refreshPoseScale() {
+      if (GAMEPLAY_SCALE === 1) return;
+      this._poseParts = { ...CAESAR_PARTS };
+      for (const pose of Object.keys(CAESAR_PARTS)) {
+        this._poseParts[pose] = CAESAR_PARTS[pose].map((part) => part.map((v) => new Vec2(v.x * GAMEPLAY_SCALE, v.y * GAMEPLAY_SCALE)));
+      }
+    }
     reloadCustomColliders() {
       this._loadCustomColliders();
-      const curVerts = CAESAR_PARTS[this._currentState]?.[0] || CAESAR_PARTS.stand_idle[0];
+      this._refreshPoseScale();
+      const curVerts = this._poseParts[this._currentState]?.[0] || this._poseParts.stand_idle[0];
       if (curVerts && curVerts.length >= 3) {
         const flipSign = this.isPoseLocked ? 1 : this._facingLeft ? -1 : 1;
         this._currentColliderVerts = curVerts.map((v) => new Vec2(v.x * flipSign, v.y));
-        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
       }
     }
     setFacingLeft(facing) {
@@ -84428,12 +84443,13 @@ ${parts.join("\n")}
     }
     constructor(x, y) {
       this._loadCustomColliders();
-      const startVerts = CAESAR_PARTS.stand_idle[0];
-      const shape = new RoundedConvexShape(startVerts, 2.5);
+      this._refreshPoseScale();
+      const startVerts = this._poseParts.stand_idle[0];
+      const shape = new RoundedConvexShape(startVerts, 2.5 * GAMEPLAY_SCALE);
       this._baseStandVerts = startVerts.map((v) => v.clone());
-      const roofSource = CAESAR_PARTS.sq_02_roof_press[0];
+      const roofSource = this._poseParts.sq_02_roof_press[0];
       this._baseRoofPressVerts = roofSource.map((v) => v.clone());
-      const crawlSource = CAESAR_PARTS.sq_01_crawl_flat[0];
+      const crawlSource = this._poseParts.sq_01_crawl_flat[0];
       this._baseCrawlVerts = crawlSource.map((v) => v.clone());
       this._currentColliderVerts = shape.vertices.map((v) => v.clone());
       this.body = new RigidBody(x, y, shape, {
@@ -84469,6 +84485,7 @@ ${parts.join("\n")}
         return true;
       };
       this.view = new Container();
+      this.view.scale.set(GAMEPLAY_SCALE);
       this._chargeGlowGraphics = new Graphics();
       this.view.addChild(this._chargeGlowGraphics);
       this._bodyWrapper = new Container();
@@ -84682,11 +84699,11 @@ ${parts.join("\n")}
       if (!force && this._stateHoldTimer > 0) return;
       this._currentState = nextState;
       this._showPose(nextState);
-      const partVerts = CAESAR_PARTS[nextState]?.[0];
+      const partVerts = this._poseParts[nextState]?.[0];
       if (partVerts && partVerts.length >= 3) {
         const flipSign = this._facingLeft ? -1 : 1;
         this._currentColliderVerts = partVerts.map((v) => new Vec2(v.x * flipSign, v.y));
-        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
       }
       this._popTimer = CAESAR_PHYSICS_CONFIG.popSquashDuration;
       if (force) {
@@ -84896,10 +84913,10 @@ ${parts.join("\n")}
       if (this._skinnedMesh) {
         this._skinnedMesh.visible = false;
       }
-      const partVerts = CAESAR_PARTS[pose]?.[0];
+      const partVerts = this._poseParts[pose]?.[0];
       if (partVerts && partVerts.length >= 3) {
         this._currentColliderVerts = partVerts.map((v) => v.clone());
-        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
       }
       this.body.wake();
     }
@@ -85513,8 +85530,8 @@ ${parts.join("\n")}
         0,
         0,
         new RoundedConvexShape(
-          CAESAR_PARTS.sq_08_tube_shiver[0].map((v) => v.clone()),
-          2.5,
+          this._poseParts.sq_08_tube_shiver[0].map((v) => v.clone()),
+          2.5 * GAMEPLAY_SCALE,
           false
         ),
         { label: "caesar", fixedRotation: true }
@@ -85556,11 +85573,11 @@ ${parts.join("\n")}
     // standing hull at the current foot position without moving the player.
     _standBlocked(world) {
       if (!this._standProbe || this._standProbeLeft !== this._facingLeft) {
-        const verts = CAESAR_PARTS.stand_idle[0].map((v) => new Vec2(this._facingLeft ? -v.x : v.x, v.y));
+        const verts = this._poseParts.stand_idle[0].map((v) => new Vec2(this._facingLeft ? -v.x : v.x, v.y));
         this._standProbe = new RigidBody(
           0,
           0,
-          new RoundedConvexShape(verts, 2.5, false),
+          new RoundedConvexShape(verts, 2.5 * GAMEPLAY_SCALE, false),
           { label: "caesar", fixedRotation: true, userRef: this }
         );
         this._standProbeLeft = this._facingLeft;
@@ -85764,8 +85781,8 @@ ${parts.join("\n")}
           }
         }
       }
-      const halfW = 33;
-      const halfH = 36.2;
+      const halfW = 33 * GAMEPLAY_SCALE;
+      const halfH = 36.2 * GAMEPLAY_SCALE;
       let Mxx = 0, Myy = 0, Mxy = 0;
       for (let k = 0; k < NUM_RAYS; k++) {
         const ang = k * 2 * Math.PI / NUM_RAYS;
@@ -86087,7 +86104,7 @@ ${parts.join("\n")}
         const isGroundedOrOnFloor = (hasRealSupport || this._groundFrames >= CAESAR_PHYSICS_CONFIG.groundFramesThreshold) && this._dropThroughLedgeTimer <= 0;
         const chamberFloorY2 = world ? world.shaftFloorY : 672;
         const isOverOpenFloorHole2 = Boolean(world && world.isFloorHole(this.body.position.x));
-        const isFeetOnSolidFloor2 = !isOverOpenFloorHole2 && this.body.position.y + 36 >= chamberFloorY2 - 2.5;
+        const isFeetOnSolidFloor2 = !isOverOpenFloorHole2 && this.body.position.y + 36 * GAMEPLAY_SCALE >= chamberFloorY2 - 2.5;
         const hasSolidSupport2 = hasRealSupport || isFeetOnSolidFloor2;
         const isInSeedBed2 = this.isInSeedSanctuary && this.isSubmerged && this.body.position.y >= chamberFloorY2 - 140;
         const isFloorOrBedLevel = hasSolidSupport2 || isGroundedOrOnFloor || isInSeedBed2 || !isOverOpenFloorHole2 && this.body.position.y >= chamberFloorY2 - 70;
@@ -86301,10 +86318,10 @@ ${parts.join("\n")}
         }
       }
       if (!this.isPoseLocked && this._facingLeft !== oldFacing && this.body.shape instanceof RoundedConvexShape) {
-        const baseVerts = CAESAR_PARTS[this._currentState]?.[0] || CAESAR_PARTS.stand_idle[0];
+        const baseVerts = this._poseParts[this._currentState]?.[0] || this._poseParts.stand_idle[0];
         const flipSign2 = this._facingLeft ? -1 : 1;
         this._currentColliderVerts = baseVerts.map((v) => new Vec2(v.x * flipSign2, v.y));
-        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+        this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
       }
       if (this._stateHoldTimer > 0) {
         this._stateHoldTimer -= dtMs * 1e-3;
@@ -86357,7 +86374,7 @@ ${parts.join("\n")}
       }
       const chamberFloorY = world ? world.shaftFloorY : 672;
       const isOverOpenFloorHole = Boolean(world && world.isFloorHole(this.body.position.x));
-      const isFeetOnSolidFloor = !isOverOpenFloorHole && this.body.position.y + 36 >= chamberFloorY - 2.5;
+      const isFeetOnSolidFloor = !isOverOpenFloorHole && this.body.position.y + 36 * GAMEPLAY_SCALE >= chamberFloorY - 2.5;
       const hasSolidSupport = hasRealSupport || isFeetOnSolidFloor;
       const isInSeedBed = this.isInSeedSanctuary && this.isSubmerged && this.body.position.y >= chamberFloorY - 140;
       const isTouchingGround = hasSolidSupport || isFirmlyGrounded || isRestingOnSupport || isInSeedBed;
@@ -86381,7 +86398,7 @@ ${parts.join("\n")}
       const dragDy = this._dragTarget.y - this.body.position.y;
       const isIntentionalLiftInAir = dragDy < -18;
       const isDroppedThroughLedge = this._dropThroughLedgeTimer > 0;
-      const isDownwardDragIntoFloor = !isOverOpenFloorHole && (isTouchingGround || hasSolidSupport || this.body.position.y + 36 >= chamberFloorY - 6) && dragDy >= -5;
+      const isDownwardDragIntoFloor = !isOverOpenFloorHole && (isTouchingGround || hasSolidSupport || this.body.position.y + 36 * GAMEPLAY_SCALE >= chamberFloorY - 6) && dragDy >= -5;
       const isStrictlyDownDrag = pressingStone || isDownwardDragIntoFloor && Math.abs(dragDx) <= 2;
       const isDraggedInAir = this._isDraggedByPlayer && !isDownwardDragIntoFloor && (!isTouchingGround && !hasSolidSupport && profile.distBottom > 16 || isIntentionalLiftInAir && profile.distBottom > 4 || isDroppedThroughLedge && profile.distBottom > 12);
       const inAir = !isBuried && !isSqueezed && profile.loadMassAbove < 15 && !isLandingOngoing && this.swimMode === "none" && (isDraggedInAir || !this._isDraggedByPlayer && isFallingOffLedge || !this._isDraggedByPlayer && !isTouchingGround && profile.distBottom > 16 && Math.abs(vy) > 30);
@@ -86754,7 +86771,7 @@ ${parts.join("\n")}
       const smoothPose = requireBlockedSides && !this.isPoseLocked && this.swimMode === "none" && (hasBaseSupport || retainingPose || this._poseMotion && nearSupport) && (isSqueezeState || wasSqueezed || this._poseMotion) && previousVerts && world && this.body.shape instanceof RoundedConvexShape;
       if (smoothPose && previousVerts && world) {
         const flip = this._facingLeft ? -1 : 1;
-        const goal = (CAESAR_PARTS[this._currentState]?.[0] ?? CAESAR_PARTS.stand_idle[0]).map((v) => new Vec2(v.x * flip, v.y));
+        const goal = (this._poseParts[this._currentState]?.[0] ?? this._poseParts.stand_idle[0]).map((v) => new Vec2(v.x * flip, v.y));
         if (previousPose !== this._currentState || previousFacing !== this._facingLeft) {
           this._poseMotion = { from: previousDisplay, elapsed: 0, progress: 0, flipped: previousFacing };
         }
@@ -86781,13 +86798,13 @@ ${parts.join("\n")}
         this._poseMotion = null;
       }
       if (!smoothPose && this.body.shape instanceof RoundedConvexShape) {
-        const baseVerts = CAESAR_PARTS[this._currentState]?.[0] || CAESAR_PARTS.stand_idle[0];
+        const baseVerts = this._poseParts[this._currentState]?.[0] || this._poseParts.stand_idle[0];
         if (baseVerts && baseVerts.length >= 3) {
           const flipSign2 = this.isPoseLocked ? 1 : this._facingLeft ? -1 : 1;
           if (this.isPoseLocked) {
             if (this._currentColliderVerts.length !== baseVerts.length) {
               this._currentColliderVerts = baseVerts.map((v) => v.clone());
-              this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+              this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
             } else {
               for (let i = 0; i < baseVerts.length; i++) {
                 this._currentColliderVerts[i].set(baseVerts[i].x, baseVerts[i].y);
@@ -86798,7 +86815,7 @@ ${parts.join("\n")}
           } else if (isSqueezeState) {
             if (this._currentColliderVerts.length !== baseVerts.length) {
               this._currentColliderVerts = baseVerts.map((v) => new Vec2(v.x * flipSign2, v.y));
-              this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+              this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
             }
             const clampedSquashY = Math.max(0.85, Math.min(1.05, this._currentSquashY));
             const clampedSquashX = Math.max(0.9, Math.min(1.1, this._currentSquashX));
@@ -86814,7 +86831,7 @@ ${parts.join("\n")}
           } else {
             if (this._currentColliderVerts.length !== baseVerts.length) {
               this._currentColliderVerts = baseVerts.map((v) => new Vec2(v.x * flipSign2, v.y));
-              this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5, false));
+              this.body.setShape(new RoundedConvexShape(this._currentColliderVerts, 2.5 * GAMEPLAY_SCALE, false));
             } else {
               for (let i = 0; i < baseVerts.length; i++) {
                 this._currentColliderVerts[i].set(baseVerts[i].x * flipSign2, baseVerts[i].y);
@@ -86875,7 +86892,7 @@ ${parts.join("\n")}
         }
         this._poseMotion = null;
         this._currentColliderVerts = previousVerts;
-        this.body.setShape(new RoundedConvexShape(previousVerts, 2.5, false));
+        this.body.setShape(new RoundedConvexShape(previousVerts, 2.5 * GAMEPLAY_SCALE, false));
         this.body.setPosition(poseX, poseY);
       }
       if (solids.length && this.swimMode === "none") {
@@ -86943,12 +86960,12 @@ ${parts.join("\n")}
       }
       if (smoothPose) {
         const actual = span(this._currentColliderVerts);
-        const art = span(CAESAR_PARTS[display][0]);
+        const art = span(this._poseParts[display][0]);
         const facing = (outgoing ? transition.flipped : this._facingLeft) ? -1 : 1;
         const sx = actual.width / Math.max(1, art.width);
         const sy = actual.height / Math.max(1, art.height);
         this._bodyWrapper.scale.set(facing * sx, sy);
-        this._bodyWrapper.position.set(actual.center - facing * art.center * sx, actual.bottom - art.bottom * sy);
+        this._bodyWrapper.position.set((actual.center - facing * art.center * sx) / GAMEPLAY_SCALE, (actual.bottom - art.bottom * sy) / GAMEPLAY_SCALE);
       } else this._bodyWrapper.position.set(0, 0);
       if (this.swimMode === "none") {
         this.body.setAngle(this._currentRotation);
@@ -97908,7 +97925,7 @@ ${parts.join("\n")}
     }
   }
 
-  const scale = 21.6 / 143;
+  const scale = 21.6 * GAMEPLAY_SCALE / 143;
   const pixels = 0.575;
   const { sin, cos, abs } = Math;
   const mix$1 = (x, y, t) => x + (y - x) * t;
@@ -98723,8 +98740,8 @@ ${parts.join("\n")}
      */
     bringChaliceToCaesar(targetX, targetY) {
       const tx = targetX ?? this._cachedCaesarPos.x;
-      const ty = targetY ?? this._cachedCaesarPos.y - 32;
-      this._chaliceX = tx + (this._cachedCaesarPos.facingLeft ? 28 : -28);
+      const ty = targetY ?? this._cachedCaesarPos.y - 32 * GAMEPLAY_SCALE;
+      this._chaliceX = tx + (this._cachedCaesarPos.facingLeft ? 28 : -28) * GAMEPLAY_SCALE;
       this._chaliceY = ty;
       this._chaliceVx = 0;
       this._chaliceVy = 0;
@@ -98960,8 +98977,8 @@ ${parts.join("\n")}
           });
         }
       } else if (this._chaliceState === "recalling") {
-        const targetIdleX = this._cachedCaesarPos.x + (this._cachedCaesarPos.facingLeft ? 26 : -26);
-        const targetIdleY = this._cachedCaesarPos.y - 30;
+        const targetIdleX = this._cachedCaesarPos.x + (this._cachedCaesarPos.facingLeft ? 26 : -26) * GAMEPLAY_SCALE;
+        const targetIdleY = this._cachedCaesarPos.y - 30 * GAMEPLAY_SCALE;
         const dx = targetIdleX - this._chaliceX;
         const dy = targetIdleY - this._chaliceY;
         const dist = Math.hypot(dx, dy);
@@ -99178,9 +99195,9 @@ ${parts.join("\n")}
           this._swingAngle = Math.max(-0.45, Math.min(0.45, this._swingAngle));
           this._swingAngle *= Math.pow(0.85, safeDt2 * 60);
           if (this._chaliceState === "idle") {
-            const idleOffsetX = this._cachedCaesarPos.facingLeft ? 26 : -26;
+            const idleOffsetX = (this._cachedCaesarPos.facingLeft ? 26 : -26) * GAMEPLAY_SCALE;
             const targetX = this._cachedCaesarPos.x + idleOffsetX;
-            const targetY = this._cachedCaesarPos.y - 32;
+            const targetY = this._cachedCaesarPos.y - 32 * GAMEPLAY_SCALE;
             const followRate = Math.min(1, dtSeconds * 16);
             this._chaliceX += (targetX - this._chaliceX) * followRate;
             this._chaliceY += (targetY - this._chaliceY) * followRate;
@@ -99341,9 +99358,9 @@ ${parts.join("\n")}
         } else if (isCharacter && this._chaliceState === "idle") {
           tetherAudio.updateStrain(0, false);
           const isFacingLeft = this._cachedCaesarPos.facingLeft;
-          const shoulderOffset = isFacingLeft ? 38 : -38;
+          const shoulderOffset = (isFacingLeft ? 38 : -38) * GAMEPLAY_SCALE;
           const targetIdleX = this._cachedCaesarPos.x + shoulderOffset;
-          const targetIdleY = this._cachedCaesarPos.y - 42;
+          const targetIdleY = this._cachedCaesarPos.y - 42 * GAMEPLAY_SCALE;
           const toTargetX = targetIdleX - this._chaliceX;
           const toTargetY = targetIdleY - this._chaliceY;
           const followRate = Math.min(1, dtSeconds * 12);
@@ -99407,9 +99424,9 @@ ${parts.join("\n")}
             const bankAngle = Math.max(-0.35, Math.min(0.35, velX * 35e-4));
             this._chaliceAngle += (bankAngle - this._chaliceAngle) * Math.min(1, dtSeconds * 8);
           } else {
-            const idleOffsetX = this._cachedCaesarPos.facingLeft ? 28 : -28;
+            const idleOffsetX = (this._cachedCaesarPos.facingLeft ? 28 : -28) * GAMEPLAY_SCALE;
             const targetIdleX = this._cachedCaesarPos.x + idleOffsetX;
-            const targetIdleY = this._cachedCaesarPos.y - 32 + Math.sin(this._idleAnimTime * 3.2) * 5;
+            const targetIdleY = this._cachedCaesarPos.y - 32 * GAMEPLAY_SCALE + Math.sin(this._idleAnimTime * 3.2) * 5;
             if (!this._chaliceInitialized) {
               this._chaliceX = targetIdleX;
               this._chaliceY = targetIdleY;
@@ -121788,12 +121805,23 @@ ${message}`;
   }
 
   const frames$1 = (start, count) => Array.from({ length: count }, (_, i) => "Fedia" + String(start + i).padStart(4, "0"));
-  const stay = frames$1(7, 9), launch = frames$1(20, 8), fly = frames$1(28, 8);
+  const launch = frames$1(20, 8), fly = frames$1(28, 8);
   const feathers = ["Feather1", "Feather2", "Feather3"];
   const chance = 0.04;
   const riseStart = 0.76, blendStart = 0.9, blendEnd = 0.95, upright = 1.14;
   const crouch = [[65, 274], [110, 290], [160, 275], [183, 250], [210, 170]];
-  const takeoff = upright + 0.12, flight = takeoff + 0.8;
+  const takeoff = upright + 0.12, liftOff = takeoff + 0.4, flight = liftOff + 0.4;
+  const alignment = [
+    [163.9, 158.9, -1.575],
+    [158.8, 164.4, -1.518],
+    [153.3, 169.2, -1.444],
+    [149.4, 174.3, -1.394],
+    [138.6, 172, -1.226],
+    [135.8, 156.2, -1.015],
+    [142.7, 143.8, -0.822],
+    [161.7, 147.9, -0.771],
+    [154, 143, -0.576]
+  ];
   function ease(t, from, to) {
     const u = Math.max(0, Math.min(1, (t - from) / (to - from)));
     return u * u * (3 - 2 * u);
@@ -121803,7 +121831,7 @@ ${message}`;
       this.floor = floor;
       this.belly.eventMode = this.bird.eventMode = "none";
       this.bird.anchor.set(0.5, 1);
-      const names = ["PigeonFall", "DeadPlayer", ...stay, ...launch, ...fly, ...feathers];
+      const names = ["PigeonFall", "DeadPlayer", ...launch, ...fly, ...feathers];
       Promise.all(names.map(async (name) => {
         const texture = await Assets.load("./assets/cauldron/fedya/" + name + ".png");
         texture.source.autoGenerateMipmaps = true;
@@ -121819,6 +121847,7 @@ ${message}`;
     age = -1;
     speed = 0;
     dir = 1;
+    onGround = false;
     landing = new FeatherBurst(this.textures);
     caesarHit = new FeatherBurst(this.textures);
     reset() {
@@ -121844,7 +121873,7 @@ ${message}`;
       this.bird.texture = this.textures.get(name);
       this.bird.anchor.x = 0.5;
       this.bird.anchor.y = name === "DeadPlayer" ? 214 / 274 : name === "PigeonFall" ? 297 / 300 : 298 / 300;
-      const size = name === "DeadPlayer" ? -0.27 : 0.32;
+      const size = (name === "DeadPlayer" ? -0.27 : 0.32) * GAMEPLAY_SCALE;
       this.bird.scale.set(this.dir * size / squash, Math.abs(size) * squash);
       this.bird.rotation = this.dir * angle;
     }
@@ -121875,6 +121904,7 @@ ${message}`;
         if (next < ground) return;
         this.speed = 0;
         this.age = 0;
+        this.onGround = true;
         this.landing.emit(host.layerWorldFx, bird.x, bird.y - 7);
         pigeonAudio.playFedyaImpact();
       }
@@ -121903,7 +121933,7 @@ ${message}`;
       if (t >= blendStart && t < takeoff) {
         const rise = ease(t, 0.84, upright);
         const frame = Math.round(4 * (1 - rise));
-        this.pose(t < upright ? launch[frame] : stay[0]);
+        this.pose(launch[frame]);
         supportShape = crouch.map(([x, y], i) => [
           x + (standing[i][0] - x) * rise,
           y + (standing[i][1] - y) * rise
@@ -121912,23 +121942,36 @@ ${message}`;
         bird.anchor.x += 0.09 * (1 - rise);
         bird.rotation = this.dir * 0.49 * (1 - rise);
         this.plant(bird, supportShape);
-      } else if (t >= takeoff && t < flight) {
-        const u = t - takeoff;
-        this.pose(launch[Math.min(7, Math.floor(u * 10))]);
-        if (u >= 0.4) {
-          bird.x += this.dir * (u - 0.4) * 450 * dt;
-          bird.y -= (u - 0.4) * 260 * dt;
+      } else if (t >= takeoff && t < liftOff) {
+        const prep = ease(t, takeoff, liftOff);
+        const frame = Math.min(3, Math.floor((t - takeoff) * 10));
+        this.pose(launch[frame], 1 - 0.05 * prep);
+        bird.anchor.x = (alignment[frame][0] - (13.9 - 15 * prep)) / 300;
+      } else if (t >= liftOff) {
+        const air = t - liftOff;
+        const frame = Math.min(8, 4 + Math.floor(air * 10));
+        const [cx, cy, tilt] = alignment[frame];
+        const turn = ease(air, 0, flight - liftOff + 0.06);
+        const angle = -1.394 + 0.498 * turn - tilt;
+        const name = t < flight ? launch[Math.min(frame, 7)] : fly[Math.floor((t - flight) * 10) % 8];
+        const stretch = 0.95 + 0.1 * ease(air, 0, 0.13) - 0.05 * ease(air, 0.13, 0.33);
+        this.pose(name, stretch, angle);
+        bird.anchor.set(cx / 300, cy / 300);
+        if (this.onGround) {
+          bird.x -= this.dir * 0.37 * GAMEPLAY_SCALE;
+          bird.y -= (298 - alignment[3][1]) * 0.32 * 0.95 * GAMEPLAY_SCALE;
+          this.onGround = false;
         }
-      } else if (t >= flight) {
-        this.pose(fly[Math.floor((t - flight) * 10) % 8], 1, -0.32);
-        bird.x += this.dir * 225 * dt;
-        bird.y -= (110 + 35 * Math.sin(t * 16)) * dt;
-        if (bird.x < -80 || bird.x > GAME_W + 80 || bird.y < -10) {
+        const elapsed = Math.min(dt, air);
+        const speed = ease(air - elapsed / 2, 0, 0.4);
+        bird.x += this.dir * 225 * speed * elapsed;
+        bird.y -= (110 + 35 * Math.sin(t * 16) * turn) * ease(air, 0, 0.18) * elapsed;
+        if (bird.x < -80 || bird.x > GAME_W + 80 || bird.y < -80) {
           bird.removeFromParent();
           this.age = -1;
         }
       }
-      if (t < takeoff + 0.4) {
+      if (t < liftOff) {
         let ground = landingY(host, bird, supportShape, this.floor);
         if (this.belly.parent) {
           this.belly.position.copyFrom(bird.position);
@@ -122259,7 +122302,7 @@ ${message}`;
       const texture = this.textures.get(frame);
       if (!texture) return;
       this.masha.texture = texture;
-      this.masha.scale.set(0.158);
+      this.masha.scale.set(0.158 * GAMEPLAY_SCALE);
       this.masha.position.set(GAME_W / 2, 133 + offset);
       this.masha.alpha = dim ? 0.48 : 1;
       this.masha.visible = true;
@@ -122806,7 +122849,7 @@ ${message}`;
       this.eventMode = "none";
       this.position.copyFrom(body.position);
       const texture = menuTexture("tutorialRoll");
-      this.grid = paperMesh(body, loads, texture.width * 0.2, texture.height * 0.2);
+      this.grid = paperMesh(body, loads, texture.width * 0.2 * GAMEPLAY_SCALE, texture.height * 0.2 * GAMEPLAY_SCALE);
       const { vertices, uvs, indices } = this.grid;
       this.roll = new MeshSimple({ texture, vertices, uvs, indices });
       this.addChild(this.roll, this.debris);
@@ -126150,7 +126193,7 @@ ${message}`;
       const minX = SIDE + 48;
       const maxX = GAME_W - SIDE - 48;
       const tex = canonicalSeedTexture ?? this.niches.seeds[0].texture;
-      const baseScale = canonicalSeedTexture ? CANONICAL_SEED_SCALE : 24 / tex.height;
+      const baseScale = canonicalSeedTexture ? CANONICAL_SEED_SCALE : 24 * GAMEPLAY_SCALE / tex.height;
       for (let i = 0; i < count; i++) {
         const source = this.niches.seeds[i];
         const pos = this._flyingSeedLayer.toLocal(source.position, this._wheelDropBtn);
@@ -127788,7 +127831,7 @@ ${message}`;
       const start = this._paper.toLocal(position, layer);
       if (!this.isActive || this._deathTriggered) return;
       const item = this._host.spawnPaper(
-        Math.max(SIDE + 21, Math.min(GAME_W - SIDE - 21, start.x)),
+        Math.max(SIDE + 21 * GAMEPLAY_SCALE, Math.min(GAME_W - SIDE - 21 * GAMEPLAY_SCALE, start.x)),
         start.y,
         menuTexture("tutorialRoll")
       );
@@ -127960,7 +128003,7 @@ ${message}`;
         }
         sprite2.texture = tex;
         const side = Math.max(tex.width, tex.height) || 256;
-        const s = 62 / side;
+        const s = 62 * GAMEPLAY_SCALE / side;
         sprite2.scale.set(s);
         sprite2.visible = true;
       };
@@ -127998,7 +128041,7 @@ ${message}`;
       if (kind === "ariadne") {
         const spool = item.view.addChild(new Graphics());
         spool.eventMode = "none";
-        this._drawSpool(spool, 0, 0, 1);
+        this._drawSpool(spool, 0, 0, GAMEPLAY_SCALE);
       } else {
         const crystal = new Graphics();
         crystal.eventMode = "none";
@@ -128009,6 +128052,8 @@ ${message}`;
         });
         icon.anchor.set(0.5);
         icon.eventMode = "none";
+        crystal.scale.set(GAMEPLAY_SCALE);
+        icon.scale.set(GAMEPLAY_SCALE);
         item.view.addChild(crystal, icon);
       }
       this._dragRelics.push(item);
@@ -128551,21 +128596,28 @@ ${message}`;
       toggleBtn.style.cssText = "pointer-events:auto;background:#24160e;color:#ffd97d;border:1px solid #b8873d;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:700;font-size:11px;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
       const body = document.createElement("div");
       body.style.cssText = `pointer-events:auto;width:236px;background:rgba(20,12,8,0.94);border:1px solid #b8873d;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,0.6);max-height:${devRight ? "56vh" : "90vh"};overflow-y:auto;`;
-      let open = !!devRight || window.innerWidth >= window.innerHeight * 9 / 16 + 560;
+      const roomForPanel = matchMedia("(min-width: calc(56.25dvh + 560px))");
+      let open = !!devRight || roomForPanel.matches;
       if (!devRight) {
+        roomForPanel.onchange = () => {
+          if (!roomForPanel.matches) {
+            open = false;
+            body.style.display = "none";
+          }
+        };
         wrap.className = "niches-tools";
         toggleBtn.title = toggleBtn.textContent;
         const style = document.createElement("style");
         style.textContent = `
-        @media (max-aspect-ratio: 1/1) {
-          body.niches-active .niches-tools { top: 14vh !important; right: 1px !important; }
+        @media (max-width: calc(56.25dvh + 560px)) {
+          body.niches-active .niches-tools { top: calc(env(safe-area-inset-top, 0px) + 14dvh) !important; right: 1px !important; }
           body.niches-active .niches-tools > button, body.niches-active #game-log-button {
             font-size: 0 !important; padding: 3px !important; opacity: .8;
           }
           body.niches-active .niches-tools > button::after { content: '⚙'; font-size: 14px; }
-          body.niches-active #game-log-button { right: 1px !important; bottom: 14vh !important; }
+          body.niches-active #game-log-button { right: 1px !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 14dvh) !important; }
           body.niches-active #game-log-button::after { content: '🐛'; font-size: 13px; }
-          body.niches-active .niches-tools > div { max-height: 72vh !important; }
+          body.niches-active .niches-tools > div { max-height: calc(72dvh - 34px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important; }
         }
       `;
         wrap.appendChild(style);
@@ -138836,10 +138888,17 @@ ${message}`;
   installOptimizedAssetInterceptor();
   BlackboxLogger.instance.log("scene", "Game initialized");
   function viewportScale() {
-    const scale = Math.min(window.innerWidth / GAME_W, window.innerHeight / GAME_H);
+    const visible = window.visualViewport;
+    const css = getComputedStyle(document.body);
+    const left = parseFloat(css.paddingLeft), top = parseFloat(css.paddingTop);
+    const width = Math.max(1, (visible?.width ?? window.innerWidth) - left - parseFloat(css.paddingRight));
+    const height = Math.max(1, (visible?.height ?? window.innerHeight) - top - parseFloat(css.paddingBottom));
+    const scale = Math.min(width / GAME_W, height / GAME_H);
+    const x = (visible?.offsetLeft ?? 0) + left + (width - GAME_W * scale) / 2;
+    const y = (visible?.offsetTop ?? 0) + top + (height - GAME_H * scale) / 2;
     const steps = GAME_W / 9;
     const density = Math.ceil(scale * (window.devicePixelRatio || 1) * steps) / steps;
-    return { scale, resolution: Math.max(1, Math.min(3, density)) };
+    return { x, y, scale, resolution: Math.max(1, Math.min(3, density)) };
   }
   (async () => {
     const app = new Application();
@@ -138854,14 +138913,19 @@ ${message}`;
     Ticker.shared.start();
     document.body.appendChild(app.canvas);
     const resize = () => {
-      const { scale, resolution } = viewportScale();
+      const { x, y, scale, resolution } = viewportScale();
       if (app.renderer.resolution !== resolution) {
         app.renderer.resize(GAME_W, GAME_H, resolution);
       }
+      app.canvas.style.left = `${x}px`;
+      app.canvas.style.top = `${y}px`;
       app.canvas.style.width = `${GAME_W * scale}px`;
       app.canvas.style.height = `${GAME_H * scale}px`;
     };
     window.addEventListener("resize", resize);
+    window.addEventListener("pageshow", resize);
+    window.visualViewport?.addEventListener("resize", resize);
+    window.visualViewport?.addEventListener("scroll", resize);
     resize();
     const initialMode = resolveInitialGameMode();
     const preloadTasks = [
