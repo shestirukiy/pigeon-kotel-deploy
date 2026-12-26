@@ -10447,7 +10447,7 @@ Deprecated since v${version}`;
     }
     return res;
   }
-  const path = {
+  const path$1 = {
     /**
      * Converts a path to posix format.
      * @param path - The path to convert to posix
@@ -10566,7 +10566,7 @@ Deprecated since v${version}`;
       const rootUrl = removeUrlParams(this.toPosix(customRootUrl ?? this.rootname(baseUrl)));
       url = this.toPosix(url);
       if (url.startsWith("/")) {
-        return path.join(rootUrl, url.slice(1));
+        return path$1.join(rootUrl, url.slice(1));
       }
       const absolutePath = this.isAbsolute(url) ? url : this.join(baseUrl, url);
       return absolutePath;
@@ -11498,7 +11498,7 @@ Deprecated since v${version}`;
     _buildResolvedAsset(formattedAsset, data) {
       const { aliases, data: assetData, loadParser, parser, format, progressSize } = data;
       if (this._basePath || this._rootPath) {
-        formattedAsset.src = path.toAbsolute(formattedAsset.src, this._basePath, this._rootPath);
+        formattedAsset.src = path$1.toAbsolute(formattedAsset.src, this._basePath, this._rootPath);
       }
       formattedAsset.alias = aliases ?? formattedAsset.alias ?? [formattedAsset.src];
       formattedAsset.src = this._appendDefaultSearchParams(formattedAsset.src);
@@ -11737,7 +11737,7 @@ Deprecated since v${version}`;
       out[`${asset.cachePrefix}${key}`] = asset.textures[key];
     });
     if (!ignoreMultiPack) {
-      const basePath = path.dirname(keys[0]);
+      const basePath = path$1.dirname(keys[0]);
       asset.linkedSheets.forEach((item, i) => {
         const out2 = getCacheableAssets([`${basePath}/${asset.data.meta.related_multi_packs[i]}`], item, true);
         Object.assign(out, out2);
@@ -11790,7 +11790,7 @@ Deprecated since v${version}`;
         name: "spritesheetLoader"
       },
       async testParse(asset, options) {
-        return path.extname(options.src).toLowerCase() === ".json" && !!asset.frames;
+        return path$1.extname(options.src).toLowerCase() === ".json" && !!asset.frames;
       },
       async parse(asset, options, loader) {
         const {
@@ -11803,7 +11803,7 @@ Deprecated since v${version}`;
           cachePrefix
           // if user need to use custom cache prefix
         } = options?.data ?? {};
-        let basePath = path.dirname(options.src);
+        let basePath = path$1.dirname(options.src);
         if (basePath && basePath.lastIndexOf("/") !== basePath.length - 1) {
           basePath += "/";
         }
@@ -16161,7 +16161,7 @@ ${src}`;
     name: "loadBitmapFont",
     id: "bitmap-font",
     test(url) {
-      return validExtensions.includes(path.extname(url).toLowerCase());
+      return validExtensions.includes(path$1.extname(url).toLowerCase());
     },
     async testParse(data) {
       return bitmapFontTextParser.test(data) || bitmapFontXMLStringParser.test(data);
@@ -16179,7 +16179,7 @@ ${src}`;
       } : {};
       for (let i = 0; i < pages.length; ++i) {
         const pageFile = pages[i].file;
-        let imagePath = path.join(path.dirname(src), pageFile);
+        let imagePath = path$1.join(path$1.dirname(src), pageFile);
         imagePath = copySearchParams(imagePath, src);
         textureUrls.push({
           src: imagePath,
@@ -16538,7 +16538,7 @@ ${src}`;
       }));
       const total = assetsToLoad.reduce((sum, asset) => sum + (asset.progressSize || 1), 0);
       const promises = assetsToLoad.map(async (asset) => {
-        const url = path.toAbsolute(asset.src);
+        const url = path$1.toAbsolute(asset.src);
         if (assets[asset.src]) return;
         await this._loadAssetWithRetry(url, asset, { onProgress, onError, strategy, retryCount, retryDelay }, assets);
         count += asset.progressSize || 1;
@@ -16565,7 +16565,7 @@ ${src}`;
         src: item
       }));
       const promises = assetsToUnload.map(async (asset) => {
-        const url = path.toAbsolute(asset.src);
+        const url = path$1.toAbsolute(asset.src);
         const loadPromise = this.promiseCache[url];
         if (loadPromise) {
           const loadedAsset = await loadPromise.promise;
@@ -16658,7 +16658,7 @@ ${e}`);
 
   function checkExtension(url, extension) {
     const tempURL = url.split("?")[0];
-    const ext = path.extname(tempURL).toLowerCase();
+    const ext = path$1.extname(tempURL).toLowerCase();
     if (Array.isArray(extension)) {
       return extension.includes(ext);
     }
@@ -16728,8 +16728,8 @@ ${e}`);
   ];
   const CSS_IDENT_TOKEN_REGEX = /^(--|-?[A-Z_])[0-9A-Z_-]*$/i;
   function getFontFamilyName(url) {
-    const ext = path.extname(url);
-    const name = path.basename(url, ext);
+    const ext = path$1.extname(url);
+    const name = path$1.basename(url, ext);
     const nameWithSpaces = name.replace(/(-|_)/g, " ");
     const nameTokens = nameWithSpaces.toLowerCase().split(" ").map((word) => word.charAt(0).toUpperCase() + word.slice(1));
     let valid = nameTokens.length > 0;
@@ -50400,10 +50400,129 @@ ${parts.join("\n")}
 
   extensions.add(browserExt, webworkerExt);
 
+  const frames$2 = {
+    "slab": [2, 2, 1215, 234],
+    "bust": [2, 240, 1215, 234],
+    "amber": [1221, 240, 295, 55],
+    "sound": [1520, 240, 98, 100],
+    "pause": [1622, 240, 98, 100],
+    "drop": [2, 478, 581, 140],
+    "seed0": [587, 478, 144, 148],
+    "seed1": [735, 478, 144, 145],
+    "seed2": [883, 478, 146, 150],
+    "stop": [1033, 478, 113, 138],
+    "shade": [1150, 478, 113, 138],
+    "cast": [2, 632, 978, 978],
+    "Stone": [2, 2, 934, 934],
+    "cavity": [940, 2, 637, 181],
+    "base0": [1581, 2, 86, 90],
+    "base1": [1671, 2, 86, 90],
+    "base2": [1761, 2, 86, 90],
+    "base3": [1851, 2, 86, 90],
+    "base4": [1941, 2, 86, 90],
+    "base5": [2, 940, 86, 90],
+    "scar0": [92, 940, 70, 70],
+    "event0": [166, 940, 86, 90],
+    "scar1": [256, 940, 70, 70],
+    "event1": [330, 940, 86, 90],
+    "scar2": [420, 940, 70, 70],
+    "event2": [494, 940, 86, 90]
+  };
+
+  const path = "./assets/cauldron/niches/";
+  const atlas = /* @__PURE__ */ new Map();
+  const textures$3 = /* @__PURE__ */ new Map();
+  async function preloadNiches() {
+    await Promise.all(["rushTrack", "hud", "wall0", "wall1", "wall2", "rock0", "rock1", "rock2"].map(async (name) => {
+      const texture = await Assets.load(path + name + (name === "rushTrack" ? ".png" : ".webp"));
+      texture.source.autoGenerateMipmaps = true;
+      atlas.set(name, texture);
+    }));
+  }
+  function nicheTexture(name, theme) {
+    const sheet = theme === void 0 ? "hud" : "rock" + theme;
+    const key = sheet + "/" + name;
+    let tex = textures$3.get(key);
+    if (!tex) {
+      tex = new Texture({ source: atlas.get(sheet).source, frame: new Rectangle(...frames$2[name]) });
+      textures$3.set(key, tex);
+    }
+    return tex;
+  }
+  function nicheSprite(name, x = 0, y = 0, theme) {
+    const sprite = new Sprite(nicheTexture(name, theme));
+    sprite.position.set(x / 3, y / 3);
+    sprite.scale.set(1 / 3);
+    sprite.eventMode = "none";
+    return sprite;
+  }
+  const tickAngle = Math.PI / 12;
+  const stopAngle = -31.72 * Math.PI / 180;
+  const variants = [1, 4, 0, 3, 5, 2, 4, 3, 1, 5, 0, 2, 3, 4, 5, 1, 2, 0, 4, 2, 1, 3, 0, 5];
+  const shadows = [1183011, 2297629, 1707026];
+  const opacity = [0.6, 0.46, 0.55];
+  class NichesWheel {
+    theme = -1;
+    lastStep = -1;
+    lastMode = "";
+    wall;
+    rushTrack = new Sprite(atlas.get("rushTrack"));
+    rim = nicheSprite("cavity", 578, -17, 0);
+    rotor = new Container();
+    shadow = nicheSprite("cast", 382, 474);
+    stone = nicheSprite("Stone", -467, -467, 0);
+    seeds = [nicheSprite("seed0", 418, -16), nicheSprite("seed1", 335, -14), nicheSprite("seed2", 245, -16)];
+    slots = variants.map((_, slot) => {
+      const peg = nicheSprite("base0", 0, 0, 0);
+      peg.anchor.set(0.5);
+      peg.rotation = slot * tickAngle + stopAngle;
+      peg.position.set(Math.sin(peg.rotation) * 388 / 3, -Math.cos(peg.rotation) * 388 / 3);
+      return peg;
+    });
+    constructor() {
+      this.shadow.anchor.set(0.5);
+      this.rotor.position.set(370 / 3, 482 / 3);
+      this.rotor.addChild(this.stone, ...this.slots);
+    }
+    mount(view) {
+      this.wall = new Sprite();
+      this.wall.eventMode = "none";
+      view.addChild(this.wall);
+      const theme = (this.theme + 1) % shadows.length;
+      this.theme = theme;
+      this.lastStep = -1;
+      this.wall.texture = atlas.get("wall" + theme);
+      this.wall.setSize(405, 720);
+      this.stone.texture = nicheTexture("Stone", theme);
+      this.rim.texture = nicheTexture("cavity", theme);
+      this.shadow.tint = shadows[theme];
+      this.shadow.alpha = opacity[theme] / 0.84;
+    }
+    sync(emitted, mode, event) {
+      this.shadow.rotation = this.rotor.rotation;
+      if (this.lastStep === emitted && this.lastMode === mode) return;
+      this.lastStep = emitted;
+      this.lastMode = mode;
+      for (let i = 0; i < 24; i++) {
+        const slot = (emitted + i + 12) % 24;
+        const step = emitted + i - 12;
+        const name = step <= emitted ? "scar" + slot % 3 : event(step) ?? "base" + variants[slot];
+        this.slots[slot].texture = nicheTexture(name, Math.max(0, this.theme));
+      }
+    }
+    fragment(step, event) {
+      const mark = nicheSprite(event ?? "base" + variants[step % 24], 0, 0, this.theme);
+      mark.anchor.set(0.5);
+      mark.rotation = stopAngle;
+      mark.position.set(this.rotor.x + Math.sin(stopAngle) * 388 / 3, this.rotor.y - Math.cos(stopAngle) * 388 / 3);
+      return mark;
+    }
+  }
+
   const GAME_W = 405;
   const GAME_H = 720;
   const WALL_W = 48;
-  const PLAY_W = GAME_W - WALL_W * 2;
+  const PLAY_W$1 = GAME_W - WALL_W * 2;
   var ItemType = /* @__PURE__ */ ((ItemType2) => {
     ItemType2[ItemType2["TITAN_COLOSSUS"] = 0] = "TITAN_COLOSSUS";
     ItemType2[ItemType2["GOLDEN_THRONE"] = 1] = "GOLDEN_THRONE";
@@ -52431,6 +52550,7 @@ ${parts.join("\n")}
     hasSettledPose = false;
     settledTimer = 0;
     /** Deliberate external momentum must survive the support jitter filter. */
+    magneticPull;
     pileDrive;
     externalImpulseTime = 0;
     // Максимальное проникновение в контактах за подшаг
@@ -52548,6 +52668,13 @@ ${parts.join("\n")}
       this.velocity.y *= 0.998;
       if (!this.hasSettledPose || !this.isSupported) {
         this.velocity.y += gravity.y * this.gravityScale * dt;
+      }
+      if (this.magneticPull && !this.pileDrive) {
+        const pull = this.magneticPull;
+        const dx = pull.x - this.velocity.x, dy = pull.y - this.velocity.y;
+        const gain = Math.min(1, pull.limit * dt / Math.max(1e-3, Math.hypot(dx, dy)));
+        this.velocity.x += dx * gain;
+        this.velocity.y += dy * gain;
       }
       if (this.pileDrive) {
         this.velocity.x = this.pileDrive.x;
@@ -58970,6 +59097,7 @@ ${parts.join("\n")}
     "fuse_coo_b.wav",
     "die_pop_1.wav",
     "die_pop_2.wav",
+    "GameOvetFall.mp3",
     "hit_thud.wav",
     "hit_wall.wav",
     "hit_soft.wav",
@@ -59036,6 +59164,9 @@ ${parts.join("\n")}
       for (const file of PIGEON_FILES) {
         void this.loadBuffer(file);
       }
+    }
+    playFedyaImpact() {
+      if (this.canPlay()) void this.playOne("GameOvetFall.mp3", 0.55, 1, 0, "HEAVY", 0.06);
     }
     playSeedSplash(intensity = 1, isDolphin = false) {
       if (!this.canPlay()) return;
@@ -66472,7 +66603,7 @@ ${parts.join("\n")}
     return { minX, maxX, minY, maxY };
   }
   function clampLedgeToWalls(spec, roomHeight = GAME_H) {
-    const maxWidth = PLAY_W - 24;
+    const maxWidth = PLAY_W$1 - 24;
     const width = Math.max(48, Math.min(maxWidth, Math.round(spec.width)));
     const side = spec.side ?? "custom";
     const halfW = width * 0.5;
@@ -66618,6 +66749,9 @@ ${parts.join("\n")}
     _deadendPhase = 0;
     width;
     bottomWallHeight;
+    get sideInset() {
+      return this.levelDef?.sideWallInset ?? WALL_W - WALL_LIT_PLANE_W * 0.5;
+    }
     get floorY() {
       return this.height - this.bottomWallHeight;
     }
@@ -66698,6 +66832,7 @@ ${parts.join("\n")}
      * Сборка фоновой кладки, лучей света сверху, знамени и настенного факела из Дизайн уровня3.psd
      */
     _buildBackgroundArt() {
+      if (this.levelDef?.nichesArt) return;
       this._bgArtContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
       this._torchArtContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
       this._floorDecorFrontContainer.removeChildren().forEach((c) => c.destroy({ children: true }));
@@ -66834,7 +66969,7 @@ ${parts.join("\n")}
       }
       const cobwebTex = getLevelTexture("decor_cobweb_top");
       if (hasCobweb && cobwebTex) {
-        const baseScale = PLAY_W / 461 * (0.88 + rand() * 0.3);
+        const baseScale = PLAY_W$1 / 461 * (0.88 + rand() * 0.3);
         const placeCobweb = (side) => {
           const web = new Sprite(cobwebTex);
           web.anchor.set(1, 0);
@@ -66889,7 +67024,7 @@ ${parts.join("\n")}
       const floorVisY = floorArtTop(floorY);
       const cornerTouchY = floorVisY + FLOOR_LIT_PLANE_H;
       const floorTouchY = floorVisY + FLOOR_LIT_PLANE_H + 1;
-      const baseScale = PLAY_W / 461;
+      const baseScale = PLAY_W$1 / 461;
       const bonusTint = this.isBonusRoom ? 13817822 : 16777215;
       const portalBottom = this.entrance?.side === "bottom" ? this.entrance : this.exit?.side === "bottom" ? this.exit : this.bonusPortal?.side === "bottom" ? this.bonusPortal : null;
       const portalLeft = this.entrance?.side === "left" ? this.entrance : this.exit?.side === "left" ? this.exit : this.bonusPortal?.side === "left" ? this.bonusPortal : null;
@@ -67080,7 +67215,7 @@ ${parts.join("\n")}
       }
       installFloorSpikes(this, world);
       const wallDepth = WALL_W;
-      const litWallHalf = WALL_LIT_PLANE_W * 0.5;
+      const litWallHalf = wallDepth - this.sideInset;
       const leftWallCenterX = wallDepth * 0.5 - litWallHalf;
       const leftPortal = this.entrance?.side === "left" ? this.entrance : this.exit?.side === "left" ? this.exit : this.bonusPortal?.side === "left" ? this.bonusPortal : null;
       if (leftPortal) {
@@ -69397,6 +69532,7 @@ ${parts.join("\n")}
      * Отрисовка стен, пола, потолка и порталов
      */
     _drawChamber() {
+      if (this.levelDef?.nichesArt) return;
       const g = this._wallsGfx;
       g.clear();
       const portalLeft = this.entrance?.side === "left" ? this.entrance : this.exit?.side === "left" ? this.exit : this.bonusPortal?.side === "left" ? this.bonusPortal : null;
@@ -69981,6 +70117,7 @@ ${parts.join("\n")}
       }
     }
     _initTorchParticles() {
+      if (this.levelDef?.nichesArt) return;
       this._torchParticles = [];
     }
     /**
@@ -83225,6 +83362,7 @@ ${parts.join("\n")}
     _createFloatingBugButton() {
       if (this._uiButton) return;
       const btn = document.createElement("button");
+      btn.id = "game-log-button";
       btn.textContent = "🐛 Log";
       btn.title = "Click or press F2 to copy the bug report";
       Object.assign(btn.style, {
@@ -92720,9 +92858,16 @@ ${parts.join("\n")}
     activeTimers = /* @__PURE__ */ new Set();
     sandLoop = null;
     sandWantActive = false;
+    crackleBuffer;
+    crackle;
+    nextCrackle = 0;
     preload() {
       if (this.preloaded || typeof window === "undefined") return;
       this.preloaded = true;
+      menuAudio.onSilence(() => this.pullCrackle(0));
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) this.pullCrackle(0);
+      });
       if (!this.ensureContext()) return;
       for (const file of WHEEL_FILES) {
         void this.loadBuffer(file);
@@ -92736,6 +92881,7 @@ ${parts.join("\n")}
         window.clearTimeout(id);
       }
       this.activeTimers.clear();
+      this.pullCrackle(0);
       this.setHourglassSlow(false);
     }
     get pitchMult() {
@@ -92821,6 +92967,55 @@ ${parts.join("\n")}
       this.schedule(40, () => {
         void this.playOne("doors/door_close_slam.wav", 0.28, 1.24, 0.32, "WHEEL_ICE_LOCK", 0.14, 140);
       });
+    }
+    // Short, overlapping bursts expire by themselves if simulation updates pause.
+    // One shared voice for all pairs keeps a crowded room at the same volume.
+    pullCrackle(strength) {
+      if (!strength || !this.canPlay()) {
+        if (this.crackle && this.ctx) {
+          const t2 = this.ctx.currentTime;
+          const level = this.crackle.gain.gain.value;
+          this.crackle.gain.gain.cancelScheduledValues(t2);
+          this.crackle.gain.gain.setValueAtTime(level, t2);
+          this.crackle.gain.gain.setTargetAtTime(0, t2, 6e-3);
+          this.crackle.node.stop(t2 + 0.025);
+          this.crackle = void 0;
+        }
+        this.nextCrackle = 0;
+        return;
+      }
+      const ctx = this.ensureContext();
+      if (!ctx || ctx.state !== "running" || ctx.currentTime < this.nextCrackle) return;
+      if (!this.crackleBuffer) {
+        const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const v = buffer.getChannelData(0);
+        let envelope = 1, noise = 0;
+        for (let i = 0; i < v.length; i++) {
+          const t2 = i / ctx.sampleRate;
+          if (Math.random() < 65 / ctx.sampleRate) envelope = 0.3 + Math.random() * 0.7;
+          noise = 0.68 * noise + 0.32 * (Math.random() * 2 - 1);
+          v[i] = noise * (0.28 + 2.6 * envelope) + 0.09 * Math.sin(2 * Math.PI * 114 * t2 + 0.5 * Math.sin(89 * t2));
+          envelope *= Math.exp(-480 / ctx.sampleRate);
+        }
+        this.crackleBuffer = buffer;
+      }
+      const t = ctx.currentTime;
+      const node = ctx.createBufferSource(), gain = ctx.createGain();
+      node.buffer = this.crackleBuffer;
+      const volume = 0.145 * strength;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(volume, t + 6e-3);
+      gain.gain.setValueAtTime(volume, t + 0.085);
+      gain.gain.linearRampToValueAtTime(0, t + 0.125);
+      node.connect(gain).connect(ctx.destination);
+      node.onended = () => {
+        node.disconnect();
+        gain.disconnect();
+        if (this.crackle?.node === node) this.crackle = void 0;
+      };
+      node.start(t, Math.random() * 0.85, 0.13);
+      this.crackle = { node, gain };
+      this.nextCrackle = t + 0.085;
     }
     playDischarge(ground) {
       if (!this.canPlay()) return;
@@ -95120,7 +95315,7 @@ ${parts.join("\n")}
       return [...group];
     }
     /** Called after the ordinary merge has been committed by the player or a domino. */
-    mergePair(a, b, type, x, y) {
+    mergePair(a, b, type, x, y, circuit) {
       if (a.cupLocked || b.cupLocked) return;
       if (a.isPaper || b.isPaper) {
         if (a.isPaper && b.isPaper) this._onMerge(a, b, -1, a.x, a.y, false);
@@ -95132,7 +95327,7 @@ ${parts.join("\n")}
       const vLen = Math.hypot(vx, vy);
       const origin = vLen > 1 ? { x: b.body.position.x, y: b.body.position.y } : void 0;
       const dir = vLen > 1 ? { x: vx / vLen, y: vy / vLen } : void 0;
-      const group = this.connected(a, b, origin, dir);
+      const group = circuit ? [...circuit] : this.connected(a, b, origin, dir);
       let members = group.filter((item) => item !== a && item !== b);
       const mode = this._cascadeMode;
       const isWave = mode === "wave_collapse";
@@ -95683,6 +95878,7 @@ ${parts.join("\n")}
     _prevPointer = null;
     // ── Осознанный мердж предметов (Dwell & Hold Timer / Drop-to-Merge) ──
     _dwellPairKey = null;
+    _stormGrip = false;
     _dwellTimer = 0;
     DWELL_HOLD_DURATION = 0.06;
     // BUG-105: 60мс быстрого чистого слияния без дерганий и микроотскоков XPBD
@@ -95710,7 +95906,9 @@ ${parts.join("\n")}
      * Включается ТОЛЬКО когда юзер навел перетаскиваемый предмет или палец непосредственно на копию.
      * Если юзер не навел на копию — притяжение НЕ начинается и стрелки НЕ отображаются!
      */
-    updateMagnetism(grabbedItem, pointerX, pointerY, dtSeconds = 0.016) {
+    updateMagnetism(grabbedItem, pointerX, pointerY, dtSeconds = 0.016, circuit) {
+      const allowDrop = !this._stormGrip;
+      this._stormGrip = !!circuit;
       this.activeMagneticPairs = [];
       if (this.extracting || grabbedItem?.cupLocked || grabbedItem?.isSpecialArtifact && !grabbedItem.isPaper) {
         this._lastBestTarget = null;
@@ -95728,7 +95926,7 @@ ${parts.join("\n")}
           this._lastGrabbedItem.body.gravityScale = this._lastGrabbedItem.runWeightless ? 0 : 1;
           this._lastGrabbedItem.body.wake();
         }
-        if (this._lastBestTarget && this._lastGrabbedItem && this._dwellPairKey && this._dwellTimer >= 0.1) {
+        if (allowDrop && this._lastBestTarget && this._lastGrabbedItem && this._dwellPairKey && this._dwellTimer >= 0.1) {
           const pairKey = this._dwellPairKey;
           const target = this._lastBestTarget;
           const grabbed = this._lastGrabbedItem;
@@ -95791,6 +95989,7 @@ ${parts.join("\n")}
       let bestTarget = null;
       let bestDist = Infinity;
       for (const item of this._items) {
+        if (circuit && (item !== circuit.target || !circuit.members.includes(item))) continue;
         if (item.cupLocked || item === grabbedItem || item.isSpecialArtifact && !item.isPaper || item.body.isStatic || item.mergeKey !== grabbedItem.mergeKey || item.merging) continue;
         if (!this._world.hasLineOfSight(grabbedItem.body.position, item.body.position)) {
           item.setMergeReady(false);
@@ -95891,7 +96090,7 @@ ${parts.join("\n")}
               const mx = bestTarget.body.position.x;
               const my = bestTarget.body.position.y + (rOld - rNew);
               if (!Number.isFinite(mx) || !Number.isFinite(my)) return;
-              this.mergePair(bestTarget, grabbedItem, result, mx, my);
+              this.mergePair(bestTarget, grabbedItem, result, mx, my, circuit?.members);
               this._playMergeAnim(mx, my, ITEMS[bestTarget.type].color).then(() => {
                 clearTimeout(this._mergingTimers.get(pairKey));
                 this._mergingTimers.delete(pairKey);
@@ -95901,7 +96100,7 @@ ${parts.join("\n")}
             }
           }
         } else {
-          if (this.onEnergySpend && this.onEnergyCheck && pointerX !== void 0 && pointerY !== void 0) {
+          if (!circuit && this.onEnergySpend && this.onEnergyCheck && pointerX !== void 0 && pointerY !== void 0) {
             const pullVectorX = pointerX - gx;
             const pullVectorY = pointerY - gy;
             const pullDist = Math.hypot(pullVectorX, pullVectorY);
@@ -121161,6 +121360,184 @@ ${message}`;
     }
   }
 
+  const frames$1 = (start, count) => Array.from({ length: count }, (_, i) => "Fedia" + String(start + i).padStart(4, "0"));
+  const stay = frames$1(7, 9), launch = frames$1(20, 8), fly = frames$1(28, 8);
+  const feathers = ["Feather1", "Feather2", "Feather3"];
+  const chance = 0.04;
+  function surface(host, x, feet, floor) {
+    let top = floor;
+    for (const item of host.items) {
+      if (item.merging || item.isPaper || item.type === ItemType.SEED) continue;
+      const { shape, position, angle, aabb } = item.body;
+      if (aabb.maxX < x - 9 || aabb.minX > x + 9 || aabb.minY > top || aabb.maxY < feet - 12) continue;
+      let y = Infinity;
+      if (shape instanceof CircleShape) {
+        const dx = Math.max(0, Math.abs(position.x - x) - 9);
+        if (dx <= shape.radius) y = position.y - Math.sqrt(shape.radius ** 2 - dx ** 2);
+      } else {
+        const c = Math.cos(angle), s = Math.sin(angle);
+        const parts = shape instanceof CompoundShape ? shape.children : shape instanceof RoundedConvexShape ? [shape] : [];
+        for (const part of parts) {
+          const v = part.vertices;
+          for (let i = 0; i < v.length; i++) {
+            const a = v[i], b = v[(i + 1) % v.length];
+            const ax = position.x - x + c * a.x - s * a.y;
+            const bx = position.x - x + c * b.x - s * b.y;
+            const ay = position.y + s * a.x + c * a.y - part.radius;
+            if (Math.abs(ax) <= 9) y = Math.min(y, ay);
+            for (const edge of [-9, 9]) {
+              if (ax < edge === bx < edge) continue;
+              const dy = s * (b.x - a.x) + c * (b.y - a.y);
+              y = Math.min(y, ay + dy * (edge - ax) / (bx - ax));
+            }
+          }
+        }
+      }
+      if (y >= feet - 12 && y > 0) top = Math.min(top, y);
+    }
+    return top;
+  }
+  class FedyaVisit {
+    constructor(floor) {
+      this.floor = floor;
+      this.bird.eventMode = "none";
+      this.bird.anchor.set(0.5, 1);
+      const names = ["PigeonFall", "DeadPlayer", ...stay, ...launch, ...fly, ...feathers];
+      Promise.all(names.map(async (name) => {
+        const texture = await Assets.load("./assets/cauldron/fedya/" + name + ".png");
+        texture.source.autoGenerateMipmaps = true;
+        this.textures.set(name, texture);
+      })).then(() => {
+        this.ready = true;
+      }).catch((err) => console.warn("Fedya", err));
+    }
+    textures = /* @__PURE__ */ new Map();
+    ready = false;
+    bird = new Sprite();
+    age = -1;
+    speed = 0;
+    dir = 1;
+    landing = new FeatherBurst(this.textures);
+    caesarHit = new FeatherBurst(this.textures);
+    reset() {
+      this.bird.removeFromParent();
+      this.caesarHit.reset();
+      this.landing.reset();
+      this.age = -1;
+    }
+    drop(host, cargoX) {
+      if (!this.ready || this.bird.parent) return;
+      if (cargoX !== void 0 && Math.random() >= chance) return;
+      const manualX = GAME_W * (host.caesarPos.x < GAME_W / 2 ? 0.72 : 0.28);
+      const x = cargoX === void 0 ? manualX : cargoX + (cargoX < GAME_W / 2 ? 1 : -1) * (65 + Math.random() * 45);
+      this.dir = x <= GAME_W / 2 ? 1 : -1;
+      this.speed = 80;
+      this.bird.position.set(x, -2);
+      this.pose("PigeonFall");
+      host.layerWorldFx.addChild(this.bird);
+    }
+    pose(name, squash = 1, angle = 0) {
+      this.bird.texture = this.textures.get(name);
+      const size = name === "DeadPlayer" ? -0.27 : 0.32;
+      this.bird.scale.set(this.dir * size / squash, Math.abs(size) * squash);
+      this.bird.rotation = this.dir * angle;
+    }
+    update(host, dt) {
+      this.caesarHit.update(dt);
+      this.landing.update(dt);
+      const bird = this.bird;
+      if (!bird.parent) return;
+      if (this.age < 1.94) {
+        const ground = surface(host, bird.x, bird.y, this.floor);
+        this.speed += host.cauldronWorld.gravity.y * dt;
+        bird.y = Math.min(ground, bird.y + this.speed * dt);
+        if (bird.y >= ground) {
+          this.speed = 0;
+          if (this.age < 0) {
+            this.age = 0;
+            this.landing.emit(host.layerWorldFx, bird.x, bird.y - 7);
+            pigeonAudio.playFedyaImpact();
+          }
+        }
+      }
+      if (this.age < 0) {
+        bird.rotation = 0.12 * Math.sin(bird.y / 49);
+        return;
+      }
+      const t = this.age += dt;
+      if (t < 0.88) {
+        this.pose("DeadPlayer", 1 - 0.34 * Math.exp(-10 * t) * Math.cos(t * 25), 0.025 * Math.sin(t * 18));
+      } else if (t < 1.54) {
+        const rise = Math.min(1, (t - 0.88) / 0.2);
+        this.pose(stay[Math.floor((t - 0.88) * 13)], 0.55 + 0.45 * rise, 0.38 * (1 - rise));
+      } else if (t < 2.34) {
+        const u = t - 1.54;
+        this.pose(launch[Math.min(7, Math.floor(u * 10))]);
+        if (u >= 0.4) {
+          bird.x += this.dir * (u - 0.4) * 450 * dt;
+          bird.y -= (u - 0.4) * 260 * dt;
+        }
+      } else {
+        this.pose(fly[Math.floor((t - 2.34) * 10) % 8], 1, -0.32);
+        bird.x += this.dir * 225 * dt;
+        bird.y -= (110 + 35 * Math.sin(t * 16)) * dt;
+        if (bird.x < -80 || bird.x > GAME_W + 80 || bird.y < -10) {
+          bird.removeFromParent();
+          this.age = -1;
+        }
+      }
+    }
+  }
+  class FeatherBurst {
+    constructor(textures) {
+      this.textures = textures;
+    }
+    age = -1;
+    dust = [];
+    get coolingDown() {
+      return this.age >= 0 && this.age < 0.35;
+    }
+    reset() {
+      for (const p of this.dust) p.sprite.destroy();
+      this.dust.length = 0;
+      this.age = -1;
+    }
+    emit(layer, x, y) {
+      if (!feathers.every((name) => this.textures.has(name))) return;
+      this.reset();
+      this.age = 0;
+      for (let i = 0; i < 12; i++) {
+        const sprite = new Sprite(this.textures.get(feathers[i % feathers.length]));
+        sprite.anchor.set(0.5);
+        sprite.eventMode = "none";
+        sprite.scale.set((14 + Math.random() * 10) / Math.max(sprite.width, sprite.height));
+        sprite.position.set(x, y);
+        layer.addChild(sprite);
+        this.dust.push({
+          sprite,
+          vx: (i % 2 ? 1 : -1) * (50 + Math.random() * 200),
+          vy: -100 - Math.random() * 170,
+          spin: Math.random() * 16 - 8
+        });
+      }
+    }
+    update(dt) {
+      if (this.age < 0) return;
+      const t = this.age += dt;
+      if (t >= 1.3) return this.reset();
+      for (const p of this.dust) {
+        if (!p.sprite.visible) continue;
+        p.vx *= Math.exp(-2.2 * dt);
+        p.vy = Math.min(63, p.vy + 400 * dt);
+        p.sprite.x += dt * (p.vx + 24 * Math.sin(t * 11 + p.spin));
+        p.sprite.y += dt * p.vy;
+        p.sprite.rotation += p.spin * dt;
+        p.sprite.alpha = Math.min(1, Math.max(0, (1.3 - t) * 2));
+        p.sprite.visible = p.sprite.alpha > 0;
+      }
+    }
+  }
+
   class VortexGesture {
     path = [];
     clock = 0;
@@ -121276,7 +121653,7 @@ ${message}`;
 
   const RANGE = 24;
   const MAX_SPEED = 32;
-  function attractPairs(items, held, dt, visible) {
+  function attractPairs(items, held, dt, visible, onPull) {
     if (dt <= 0) return;
     const groups = /* @__PURE__ */ new Map();
     const pairs = [];
@@ -121309,6 +121686,7 @@ ${message}`;
       if (!distance) continue;
       const nx = dx / distance, ny = dy / distance;
       const impulse = Math.min(dt, 0.05) * 240 * (1 - gap / RANGE);
+      let pulled = false;
       for (const item of [a, b]) {
         if (item === held) continue;
         const sign = item === a ? 1 : -1;
@@ -121316,10 +121694,12 @@ ${message}`;
         const closing = sign * (v.x * nx + v.y * ny);
         const step = Math.min(impulse, MAX_SPEED - closing);
         if (step <= 0) continue;
+        pulled = true;
         item.body.wake();
         v.x += sign * nx * step;
         v.y += sign * ny * step;
       }
+      if (pulled) onPull?.(a, b);
     }
   }
 
@@ -121380,7 +121760,6 @@ ${message}`;
 
   const frames = ["idle", "curious", "happy", "cheer", "fear", "eyes", "cat0", "cat1", "cat2"];
   class CauldronActors {
-    alcove = new Sprite();
     masha = new Sprite();
     charge = new CatCharge();
     cat = new Sprite();
@@ -121392,12 +121771,6 @@ ${message}`;
     landing = 0;
     hiddenBird = null;
     constructor() {
-      this.alcove.eventMode = "none";
-      this.alcove.position.set(GAME_W / 2 - 90, 51);
-      Assets.load("./assets/cauldron/actors/alcove.svg").then((texture) => {
-        this.alcove.texture = texture;
-        this.alcove.scale.set(1 / 3);
-      }).catch((error) => console.warn("Cauldron alcove missing", error));
       for (const actor of [this.masha, this.cat]) {
         actor.anchor.set(0.5);
         actor.visible = false;
@@ -121433,8 +121806,7 @@ ${message}`;
       if (!texture) return;
       this.masha.texture = texture;
       this.masha.scale.set(0.158);
-      this.masha.position.set(GAME_W / 2, 118 + offset);
-      this.alcove.alpha = dim ? 0.62 : 1;
+      this.masha.position.set(GAME_W / 2, 133 + offset);
       this.masha.alpha = dim ? 0.48 : 1;
       this.masha.visible = true;
     }
@@ -121476,8 +121848,14 @@ ${message}`;
     }
   }
 
-  const CUP_SEED_MILESTONES = [24, 52, 88, 136, 196, 276];
+  const CUP_SEED_MILESTONES = [32, 64, 100, 148, 208, 288];
   const CUP_SEED_LATE_STEP = 120;
+  function earlyDropSeeds(elapsedSec, forfeitedSec) {
+    if (forfeitedSec < 0.8) return 0;
+    const cap = elapsedSec >= 900 ? 8 : elapsedSec >= 600 ? 7 : elapsedSec >= 440 ? 6 : elapsedSec >= 320 ? 5 : elapsedSec >= 200 ? 4 : 3;
+    const tier = Math.min(3, Math.floor(forfeitedSec / 1.1) + 1);
+    return Math.round(cap * tier / 3);
+  }
   function getCupMilestoneForRank(rank) {
     if (rank <= 0) return 0;
     if (rank <= CUP_SEED_MILESTONES.length) return CUP_SEED_MILESTONES[rank - 1];
@@ -122642,10 +123020,10 @@ ${message}`;
         return tr("РАННИЙ СБРОС", "EARLY DROP BONUS");
       },
       get actionBadge() {
-        return tr("НАЖМИ «КРУТИТЬ»", "TAP  SPIN NOW  BUTTON");
+        return tr("НАЖМИ «СБРОС»", "TAP  DROP  BUTTON");
       },
       get description() {
-        return tr("Нажми «Крутить» до заполнения колеса, чтобы вызвать волну раньше и получить семечки!", "Tap the SPIN NOW button before the Wheel fills to drop the next wave early and earn bonus seeds from above!");
+        return tr("Нажми «Сброс» до заполнения колеса, чтобы вызвать волну раньше и получить семечки!", "Tap the DROP button before the Wheel fills to drop the next wave early and earn bonus seeds from above!");
       },
       accentColor: 16770168,
       fallbackSymbol: "🌻"
@@ -122932,7 +123310,7 @@ ${message}`;
     _buildPrologueBanner() {
       this._clearPrologueUi();
       const wrap = new Container();
-      wrap.position.set(GAME_W * 0.5, 86);
+      wrap.position.set(GAME_W * 0.5, 116);
       wrap.eventMode = "passive";
       const w = 366;
       const bg = parchment("strip", 0, 0, w, 90);
@@ -123007,7 +123385,7 @@ ${message}`;
         this._prologueSub.text = tr("Соединяй одинаковые сокровища", "Drag matching treasures together to merge them");
       } else if (this._prologueStep === "early_drop") {
         this._prologueTitle.text = tr("ШАГ 3/3  •  РАННИЙ СБРОС", "STEP 3/3  •  EARLY DROP");
-        this._prologueSub.text = tr("Нажми «Крутить» и получи семечки за ранний сброс!", "Tap SPIN NOW to drop early & grab bonus seeds!");
+        this._prologueSub.text = tr("Нажми «Сброс» пораньше, чтобы получить семечки!", "Tap DROP to drop early & grab bonus seeds!");
       }
       fitLabel(this._prologueTitle, 240);
       fitLabel(this._prologueSub, 246);
@@ -123767,10 +124145,37 @@ ${message}`;
     ice = /* @__PURE__ */ new Map();
     charged = /* @__PURE__ */ new Set();
     clock = 0;
+    pairs = [];
+    pullIntensity = 0;
+    beginPairs() {
+      this.pairs.length = 0;
+    }
+    notePair(a, b) {
+      this.pairs.push(a, b);
+    }
+    pullArc(a, b, magnetic) {
+      const p = a.body.position, q = b.body.position;
+      const dx = q.x - p.x, dy = q.y - p.y;
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const inset = Math.min(0.32, a.config.size * 0.62 / distance);
+      const start = { x: p.x + dx * inset, y: p.y + dy * inset };
+      const end = { x: q.x - dx * inset, y: q.y - dy * inset };
+      const flicker = Math.sin(this.clock * 31 + a.body.id);
+      this.arc(
+        start,
+        end,
+        magnetic ? 5693183 : 9748479,
+        magnetic ? 0.24 + 0.18 * flicker : -0.3 + 0.1 * flicker
+      );
+      this.fx.circle(end.x, end.y, magnetic ? 2.8 : 1.8).fill(15400959);
+      this.pullIntensity = Math.max(this.pullIntensity, magnetic ? 1 : 0.45);
+    }
     clear() {
       this.releasePull();
       for (const i of this.ice.keys()) this.thaw(i);
       this.charged.clear();
+      this.beginPairs();
+      wheelAudio.pullCrackle(0);
       this.flashes.length = 0;
       this.snow = false;
       this.clock = 0;
@@ -123825,7 +124230,7 @@ ${message}`;
         const pulling = pull && distance > 18;
         if (pulling) {
           const previous = state.damage;
-          const seconds = Math.min(3.9, 0.57 + b.mass * 0.024) / (1 + 0.13 * host.cupRank);
+          const seconds = Math.min(7.8, 1.14 + b.mass * 0.048) / (1 + 0.13 * host.cupRank);
           state.damage += dt * Math.min(1, (distance - 18) / 32) / seconds;
           if (state.damage >= 1) {
             this.breakIce(i, burst);
@@ -123891,7 +124296,12 @@ ${message}`;
     }
     remove(i) {
       if (i === this.source) this.releasePull();
-      this.pulls.delete(i);
+      if (this.candidate === i) this.candidate = null;
+      const index = this.links.indexOf(i);
+      if (index > 0) {
+        this.links.length = index;
+        this.waitForMove(this.links[0]);
+      }
       this.charged.delete(i);
       this.thaw(i);
     }
@@ -123932,7 +124342,40 @@ ${message}`;
     wasCharged = false;
     shake = 0;
     get mobility() {
-      return this.chargeCount >= 3 ? 0 : this.chargeCount === 2 ? 0.3 : this.chargeCount === 1 ? 0.6 : 1;
+      return this.chargeCount ? 0 : 1;
+    }
+    // A continuous path identifies each source. A brighter crest travels along
+    // that same path towards the bird, even when the item is being dragged.
+    stormLink(item, bird, offset) {
+      const pos = item.body.position;
+      const dx = bird.x - pos.x, dy = bird.y - pos.y;
+      const distance = Math.max(1, Math.hypot(dx, dy));
+      const ux = dx / distance, uy = dy / distance;
+      const start = Math.min(ITEMS[item.type].size * 0.72, distance * 0.25);
+      const end = distance - Math.min(24, distance * 0.38);
+      const span = end - start;
+      const count = Math.max(3, Math.ceil(span / 13));
+      const phase = (this.clock + offset) % 1.15 / 0.72;
+      const flash = phase < 1 ? Math.sin(Math.PI * phase) : 0;
+      const seed = Math.floor(this.clock * 12) + item.body.id;
+      const lift = Math.min(42, span * span / 440, Math.max(0, Math.min(pos.y, bird.y) - 70)) * ux * ux;
+      const points = [];
+      for (let j = 0; j <= count; j++) {
+        const t = j / count;
+        const along = start + span * t;
+        const bend = j === 0 || j === count ? 0 : Math.sin(seed * 4.1 + j * 2.4) * Math.min(5, span * 0.12);
+        points.push(pos.x + ux * along - uy * bend, pos.y + uy * along + ux * bend - lift * 4 * t * (1 - t));
+      }
+      const g = this.fx;
+      g.poly(points, false).stroke({ color: 3304654, width: 4.2, alpha: 0.68 }).poly(points, false).stroke({ color: 9825791, width: 1.55, alpha: 0.95 });
+      if (flash > 0) {
+        const at = phase * count;
+        const k = Math.min(count - 1, Math.floor(at)) * 2;
+        const f = at - k / 2;
+        const x = points[k] + (points[k + 2] - points[k]) * f;
+        const y = points[k + 1] + (points[k + 3] - points[k + 1]) * f;
+        g.poly(points.slice(Math.max(0, k - 2), k + 6), false).stroke({ color: 16777215, width: 2.1, alpha: flash }).circle(x, y, 7).fill({ color: 7728639, alpha: 0.35 * flash }).circle(x, y, 2.7).fill({ color: 16777215, alpha: flash });
+      }
     }
     electrify(host) {
       const n = Math.min(3, this.chargeCount);
@@ -123940,22 +124383,27 @@ ${message}`;
       if (!n && !this.wasCharged) return;
       const { x, y } = host.caesarPos;
       if (!!n !== this.wasCharged) {
-        this.flash(x, y, n ? "strike" : "ground");
+        if (!n) this.flash(x, y, "ground");
         this.wasCharged = !!n;
       }
       if (!n) return;
-      const phase = this.clock * (n === 3 ? 4 : n === 2 ? 2.5 : 1.25);
+      let index = 0;
+      for (const item of this.charged) this.stormLink(item, { x, y }, index++ * 0.38);
+      if (this.drawCharge(x, y, 33, n, 0, 0.85)) this.shake = Math.sin(this.clock * 86) * 0.45 * n;
+    }
+    drawCharge(x, y, radius, n, offset, aspect = 1) {
+      const phase = this.clock * (n === 3 ? 4 : n === 2 ? 2.5 : 1.25) + offset;
       const pulse = phase % 1;
       const angle = Math.floor(phase) * 2.4 + pulse * 0.65;
-      const point = (a, r) => ({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.85 });
-      const p = point(angle, 33), tip = point(angle + 0.12, 40 + pulse * 10);
+      const point = (a, r) => ({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * aspect });
+      const p = point(angle, radius), tip = point(angle + 0.12, radius + 7 + pulse * 10);
       this.fx.moveTo(p.x, p.y).lineTo(tip.x, tip.y).stroke({ color: 12582911, width: 2, alpha: 1 - pulse });
-      if (pulse > 0.24 * n) return;
-      this.shake = Math.sin(this.clock * 86) * 0.45 * n;
+      if (pulse > 0.24 * n) return false;
       for (let j = 0; j < n; j++) {
         const a = angle + j * Math.PI * 2 / n;
-        this.arc(point(a, 31), point(a + (n === 1 ? 0.45 : 1.28), 36), 5360383);
+        this.arc(point(a, radius - 2), point(a + (n === 1 ? 0.45 : 1.28), radius + 3), 5360383);
       }
+      return true;
     }
     sparks(dt) {
       const g = this.fx;
@@ -123976,97 +124424,152 @@ ${message}`;
         g.stroke({ color: kind === "ground" ? 16772484 : 7990015, width: 2, alpha: 1 - t });
       }
     }
-    // A pull lasts for one continuous grip. Velocities are applied for all XPBD substeps.
+    // Only the tail can acquire a copy. The pending copy is not part of a merge yet.
     source = null;
-    pulls = /* @__PURE__ */ new Map();
+    links = [];
+    candidate = null;
+    lockAge = 0;
+    gate = null;
     driven = [];
+    aim = null;
+    gesture = { x: 0, y: 0 };
+    get wheelRate() {
+      if (!this.source) return 0;
+      return this.links.length > 1 ? 0.03 * this.links.length : this.candidate ? 0.05 : 0.02;
+    }
+    get circuit() {
+      return { members: this.links, target: this.aim };
+    }
     releasePull() {
-      this.source = null;
-      this.pulls.clear();
+      this.source = this.candidate = this.aim = null;
+      this.links = [];
+      this.gate = null;
+      this.lockAge = 0;
     }
-    pull(copy, held, dt) {
-      const b = copy.body, p = b.position, goal = held.body.position;
-      const dx = goal.x - p.x, dy = goal.y - p.y;
-      const d = Math.max(1, Math.hypot(dx, dy));
-      const u = dx / d, v = dy / d;
-      let state = this.pulls.get(copy);
-      if (!state) {
-        state = { age: 0, x: 0, y: 0, pulse: 0 };
-        this.pulls.set(copy, state);
+    waitForMove(head) {
+      const { x, y } = head.body.position;
+      this.gate = { x, y, age: 0, moved: false };
+      this.candidate = this.aim = null;
+      this.lockAge = 0;
+      this.gesture = { x: 0, y: 0 };
+    }
+    // Count actual pointer travel after attachment, never contact or passive drift.
+    steer(head, x, y, dx, dy) {
+      if (head !== this.source || this.links.length < 2 && !this.gate || !dx && !dy) return;
+      this.gesture.x += dx;
+      this.gesture.y += dy;
+      const r = head.config.size;
+      if (this.gate && Math.hypot(this.gesture.x, this.gesture.y) >= r) this.gate.moved = true;
+      const p = head.body.position;
+      let nearest = 1.15 * r;
+      let selected = null;
+      for (const link of this.links.slice(1)) {
+        const q = link.body.position;
+        const d = Math.hypot(x - q.x, y - q.y);
+        const toward = (dx * (q.x - p.x) + dy * (q.y - p.y)) / Math.max(1, Math.hypot(q.x - p.x, q.y - p.y));
+        if (d <= nearest && (this.aim === link || toward > 0 && Math.hypot(this.gesture.x, this.gesture.y) >= 8)) {
+          selected = link;
+          nearest = d;
+        }
       }
-      const age = state.age;
-      state.age += dt;
-      const blocked = b.velocity.x * u + b.velocity.y * v < 65;
-      const phase = age % 0.4;
-      if (phase < dt + 1e-6 && (age < 0.1 || blocked)) state.pulse = 1;
-      else state.pulse = Math.max(0, state.pulse - dt * 7);
-      const ramp = Math.min(1, age / 1.5);
-      const surge = age < 0.3 ? 190 * (1 - age / 0.3) : 0;
-      const speed = Math.min(155 + 165 * ramp + surge + 70 * state.pulse, d * 8);
-      const wobble = age < 0.8 ? 0 : Math.sin(age * 21) * Math.min(1, (age - 0.8) * 4) * 65;
-      const side = (Math.floor(age / 0.4) % 2 ? 1 : -1) * state.pulse * 55 + wobble;
-      const lift = blocked && age >= 0.8 ? 85 + 75 * state.pulse : 0;
-      state.x = u * speed - v * side;
-      state.y = v * speed + u * side - Math.abs(u) * lift;
-      this.arc(p, goal, 6875903, state.pulse);
+      this.aim = selected;
     }
-    drive(i, x, y, lead) {
-      const b = i.body;
-      if (!b.pileDrive) this.driven.push(i);
-      b.unfreezeAnchor();
-      b.hasSettledPose = false;
-      b.externalImpulseTime = Math.max(0.08, b.externalImpulseTime);
-      b.pileDrive = { x, y, lead };
+    updateChain(host, head, dt, burst) {
+      const r = head.config.size;
+      const valid = (i) => host.items.has(i) && treasure(i) && i.mergeKey === head.mergeKey;
+      const distance = (a, b) => Math.hypot(a.body.position.x - b.body.position.x, a.body.position.y - b.body.position.y);
+      if (!this.links.length) this.links = [head];
+      for (let k = 1; k < this.links.length; k++) {
+        const a = this.links[k - 1], b = this.links[k];
+        if (!valid(b) || b.body.weatherLocked || distance(a, b) > 4 * r || !host.cauldronWorld.hasLineOfSight(a.body.position, b.body.position)) {
+          this.links.length = k;
+          this.waitForMove(head);
+          return;
+        }
+        this.pullArc(a, b, true);
+      }
+      if (this.links.length >= 4 || this.aim) {
+        this.candidate = null;
+        this.lockAge = 0;
+        return;
+      }
+      if (this.gate) {
+        this.gate.age += dt;
+        const p = head.body.position;
+        if (!this.gate.moved || this.gate.age < 0.5 - 1e-8 || Math.hypot(p.x - this.gate.x, p.y - this.gate.y) < 2 * r) return;
+        this.gate = null;
+      }
+      const tail = this.links[this.links.length - 1];
+      let best = 3.4 * r;
+      let next = null;
+      for (const i of host.items) {
+        if (!valid(i) || this.links.includes(i)) continue;
+        const d = distance(tail, i);
+        if (d > best || !host.cauldronWorld.hasLineOfSight(tail.body.position, i.body.position)) continue;
+        best = d;
+        next = i;
+      }
+      if (this.candidate !== next) this.lockAge = 0;
+      this.candidate = next;
+      if (!next) return;
+      this.pullArc(tail, next, true);
+      const ice = this.ice.get(next);
+      if (ice) {
+        ice.damage += dt / 1.5;
+        if (ice.damage < 1 - 1e-8) return;
+        this.breakIce(next, burst);
+      }
+      this.lockAge = best <= 2.25 * r ? this.lockAge + dt : 0;
+      if (this.lockAge >= 0.1 - 1e-8) {
+        this.links.push(next);
+        this.waitForMove(head);
+      }
     }
     preparePull(host) {
-      const held = this.source;
-      if (!held || host.draggingItem !== held || !treasure(held) || held.body.weatherLocked) return;
-      const goal = held.body.position;
-      for (const [copy, state] of this.pulls) {
+      if (!this.source || host.draggingItem !== this.source || this.source.body.weatherLocked) return;
+      for (let k = 1; k < this.links.length + (this.candidate ? 1 : 0); k++) {
+        const copy = this.links[k] ?? this.candidate;
         if (!host.items.has(copy) || !treasure(copy) || copy.body.weatherLocked) continue;
-        const p = copy.body.position;
-        const dx = goal.x - p.x, dy = goal.y - p.y, d = Math.max(1, Math.hypot(dx, dy));
-        const u = dx / d, v = dy / d;
-        this.drive(copy, state.x, state.y, true);
-        const r = ITEMS[copy.type].size;
-        const power = state.age >= 1.5 ? 1 : Math.min(0.72, 0.18 + state.age * 0.32);
-        for (const o of host.items) {
-          if (o === held || o.mergeKey === held.mergeKey || !treasure(o) || o.body.weatherLocked || o.body.pileDrive) continue;
-          const x = o.body.position.x - p.x, y = o.body.position.y - p.y;
-          const front = x * u + y * v, side = y * u - x * v;
-          const width = r + ITEMS[o.type].size;
-          if (front < -r * 0.65 || front > Math.min(d + 10, width + 76) || Math.abs(side) > width + 24) continue;
-          const gain = Math.min(1, (width + 76 - front) / 65, (width + 24 - Math.abs(side)) / 34);
-          const sign = Math.abs(side) > 6 ? Math.sign(side) : Math.abs(u) > 0.5 ? -Math.sign(u) : o.body.id % 2 ? 1 : -1;
-          const spread = sign * gain * (210 * power + state.pulse * 60);
-          const lift = gain * (85 * power + 25 * state.pulse);
-          this.drive(o, u * lift - v * spread, v * lift + u * spread - Math.abs(u) * lift, false);
-        }
+        const b = copy.body, goal = this.links[k - 1].body.position;
+        const dx = goal.x - b.position.x, dy = goal.y - b.position.y;
+        const d = Math.max(1, Math.hypot(dx, dy)), r = copy.config.size;
+        const attached = k < this.links.length;
+        const strength = 0.75 ** (k - 1);
+        const speed = strength * (attached ? Math.min(300, Math.max(0, d - 1.92 * r) * 14) : 24 + 72 * Math.min(1, Math.max(0, 3 - d / r)));
+        b.unfreezeAnchor();
+        b.hasSettledPose = false;
+        b.externalImpulseTime = Math.max(0.08, b.externalImpulseTime);
+        b.magneticPull = { x: dx / d * speed, y: dy / d * speed, limit: Math.abs(host.cauldronWorld.gravity.y * b.gravityScale) + (attached ? 2400 : 850) * strength };
+        this.driven.push(copy);
       }
     }
     finishPull() {
-      for (const i of this.driven) i.body.pileDrive = void 0;
+      for (const i of this.driven) i.body.magneticPull = void 0;
       this.driven.length = 0;
     }
     update(host, dt, worldDt, burst) {
       this.clock += dt;
-      const g = this.fx.clear();
+      this.fx.clear();
       if (this.ice.size) this.frost(host, dt, burst);
       for (const i of this.charged) if (!host.items.has(i)) this.charged.delete(i);
       this.electrify(host);
       this.sparks(dt);
+      this.pullIntensity = 0;
+      for (let k = 0; k < this.pairs.length; k += 2) {
+        const a = this.pairs[k], b = this.pairs[k + 1];
+        if (host.items.has(a) && host.items.has(b)) this.pullArc(a, b, false);
+      }
+      this.drawMagneticPull(host, worldDt, burst);
+      wheelAudio.pullCrackle(this.pullIntensity);
+    }
+    drawMagneticPull(host, worldDt, burst) {
+      const g = this.fx;
       const held = host.draggingItem;
       if (held !== this.source || !held || !this.charged.has(held) || held.body.weatherLocked || !treasure(held)) this.releasePull();
       if (!this.chargeCount) return;
       for (const i of this.charged) {
-        const p = i.body.position, r = ITEMS[i.type].size + 2;
-        const color = 6348543;
-        const a = this.clock * 4 + i.body.id;
-        g.circle(p.x, p.y, r).stroke({ color, width: 6, alpha: 0.19 + 0.09 * Math.sin(a * 2) }).circle(p.x, p.y, r).stroke({ color, width: 1.6, alpha: 0.92 });
-        for (let j = 0; j < 3; j++) {
-          const angle = a + j * 2.094, x = Math.cos(angle), y = Math.sin(angle);
-          g.moveTo(p.x + r * x, p.y + r * y).lineTo(p.x + (r + 4) * x - 3 * y, p.y + (r + 4) * y + 3 * x).lineTo(p.x + (r + 8) * x, p.y + (r + 8) * y).stroke({ color: 14286847, width: 1.6 });
-        }
+        const { x, y } = i.body.position;
+        this.drawCharge(x, y, ITEMS[i.type].size + 2, 2, i.body.id * 0.618);
       }
       if (!held || !this.charged.has(held) || !treasure(held) || held.body.weatherLocked) return;
       this.source = held;
@@ -124074,21 +124577,12 @@ ${message}`;
       const cup = host.cupOrigin;
       g.circle(cup.x, cup.y, 9).stroke({ color: 7925247, width: 3, alpha: 0.65 });
       if (Math.hypot(cup.x - target.x, cup.y - target.y) > 14) this.arc(cup, target, 11862015);
-      for (const i of host.items) {
-        if (i === held || !treasure(i) || i.mergeKey !== held.mergeKey) continue;
-        const b = i.body, p = b.position;
-        const ice = this.ice.get(i);
-        if (ice) {
-          this.arc(p, target, 6875903);
-          ice.damage += worldDt / 1.5;
-          if (ice.damage < 1 - 1e-8) continue;
-          this.breakIce(i, burst);
-        }
-        this.pull(i, held, worldDt);
-      }
+      this.updateChain(host, held, worldDt, burst);
     }
   }
 
+  const SIDE = 87 / 3 / 2;
+  const PLAY_W = GAME_W - 2 * SIDE;
   const CAULDRON_FLOOR_RAISE_PX = 20;
   function createCauldronLevel() {
     const cx = GAME_W * 0.5;
@@ -124101,6 +124595,8 @@ ${message}`;
       width: GAME_W,
       height: GAME_H,
       bottomWallHeight,
+      nichesArt: true,
+      sideWallInset: SIDE,
       entrance: null,
       exit: null,
       requiresKey: false,
@@ -124280,6 +124776,7 @@ ${message}`;
     }
   };
   class CauldronMode {
+    fedya = new FedyaVisit(GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H * 0.5);
     actors = new CauldronActors();
     get showingCat() {
       return this.isActive && this.actors.cat.visible;
@@ -124320,13 +124817,9 @@ ${message}`;
     _warning = parchment("strip", GAME_W / 2, OVERFLOW_LINE_Y - 22, 202, 51);
     _hudRoot = new Container();
     _hudTimeText;
-    _hudAvatarContainer = new Container();
-    _hudAvatarSprite = null;
+    niches = new NichesWheel();
+    amber = nicheSprite("amber", 161, 73);
     _hudCupRankText;
-    _seedBadgeContainer = new Container();
-    _seedBadgeIcon;
-    _seedBadgeText;
-    _cupBarGfx = new Graphics();
     _cupBarText;
     _barRippleGfx = new Graphics();
     _notice = new PigeonNotice();
@@ -124342,7 +124835,6 @@ ${message}`;
     _pauseOverlay = null;
     _pauseAudioUnsub = null;
     _pauseMenuOpen = false;
-    _hudPauseTxt;
     _onKeyDownBound = null;
     _magnets = [];
     _threadLeft = 0;
@@ -124515,14 +125007,23 @@ ${message}`;
     _wheelDropBtn;
     _rushBanner;
     _rushBannerBg;
+    _rushFill = nicheSprite("amber");
+    _rushSafe = new Graphics();
+    _rushSlide = 0;
     _rushBannerTitle;
-    _rushBannerSub;
     _wheelRotor;
-    _wheelCountTxt;
-    _wheelSubTxt;
-    _wheelDropBtnBg;
     _wheelFrameGfx;
-    _wheelSlots = [];
+    bonusCount = new Text({
+      text: "",
+      style: {
+        fontFamily: "Arial",
+        fontSize: 23,
+        fontWeight: "bold",
+        fill: 16772244,
+        stroke: { color: 5318930, width: 4 }
+      }
+    });
+    buttonFace = nicheSprite("drop");
     _wheelFallLayer;
     _fallingMarks = [];
     weather = new CauldronWeather();
@@ -124621,7 +125122,7 @@ ${message}`;
           },
           getEarlyDropButtonRect: () => {
             if (!this._wheelDial || !this._wheelDial.visible) return null;
-            return { x: 202, y: this._wheelDial.y + 8, w: GAME_W - 222, h: 40 };
+            return { x: 203, y: this._wheelDial.y + 16 / 3, w: 581 / 3, h: 44 };
           },
           spawnPrologueSeeds: () => {
             const cx = GAME_W * 0.5;
@@ -124690,30 +125191,7 @@ ${message}`;
         this._telegraphLabels.push(lbl);
         this._worldOverlay.addChild(lbl);
       }
-      const hudBg = new Graphics();
-      hudBg.roundRect(10, 8, GAME_W - 20, 32, 9);
-      hudBg.fill({ color: 1182471, alpha: 0.86 });
-      hudBg.stroke({ color: 13936215, width: 1.5, alpha: 0.6 });
-      this._hudRoot.addChild(hudBg);
-      this._hudAvatarContainer.position.set(27, 24);
-      const avatarBg = new Graphics().circle(0, 0, 15.5).fill({ color: 2495755, alpha: 0.98 });
-      const avatarMask = new Graphics().circle(0, 0, 14.5).fill(16777215);
-      const avatarSprite = new Sprite(Texture.EMPTY);
-      avatarSprite.anchor.set(0.542, 0.133);
-      avatarSprite.mask = avatarMask;
-      avatarSprite.visible = false;
-      this._hudAvatarSprite = avatarSprite;
-      const avatarRim = new Graphics().circle(0, 0, 15.5).stroke({ color: 15845230, width: 2.2 });
-      this._hudAvatarContainer.addChild(avatarBg, avatarMask, avatarSprite, avatarRim);
-      void Assets.load("./assets/caesar_spine/images/stand_hires.png").then((tex) => {
-        if (!this._hudAvatarSprite || this._hudAvatarSprite.destroyed) return;
-        tex.source.autoGenerateMipmaps = true;
-        this._hudAvatarSprite.texture = tex;
-        const scale = 34 / Math.max(1, tex.width * 0.56);
-        this._hudAvatarSprite.scale.set(scale);
-        this._hudAvatarSprite.visible = true;
-      }).catch(() => {
-      });
+      this._hudRoot.addChild(nicheSprite("slab"), this.amber, nicheSprite("bust"));
       this._hudCupRankText = new Text({
         text: "1",
         style: {
@@ -124725,50 +125203,27 @@ ${message}`;
         }
       });
       this._hudCupRankText.anchor.set(0.5);
-      this._hudCupRankText.position.set(40, 34);
+      this._hudCupRankText.position.set(51.5, 60);
       this._cupBarText = new Text({
         text: "0 / 10",
         style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 11, fontWeight: "bold", fill: 16774351 }
       });
       this._cupBarText.anchor.set(0.5, 0.5);
-      this._seedBadgeIcon = new Sprite(canonicalSeedTexture ?? Texture.WHITE);
-      this._seedBadgeIcon.anchor.set(0.5);
-      this._seedBadgeIcon.position.set(-16, 0);
-      if (canonicalSeedTexture && canonicalSeedTexture.height > 0) {
-        this._seedBadgeIcon.scale.set(34 / canonicalSeedTexture.height);
-      }
-      this._seedBadgeText = new Text({
-        text: "0",
-        style: {
-          fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif',
-          fontSize: 18,
-          fill: 2168594
-        }
-      });
-      this._seedBadgeText.anchor.set(0, 0.5);
-      this._seedBadgeText.position.set(6, -1);
-      this._seedBadgeContainer.position.set(268, 24);
-      this._seedBadgeContainer.addChild(parchment("counter", 13, 0, 94, 44), this._seedBadgeIcon, this._seedBadgeText);
+      this._cupBarText.style.stroke = { color: 3613489, width: 2.5 };
       this._hudTimeText = new Text({
         text: "",
         style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 13, fontWeight: "bold", fill: 16773580 }
       });
       this._hudTimeText.anchor.set(1, 0.5);
-      this._hudTimeText.position.set(GAME_W - 78, 56);
+      this._hudTimeText.position.set(GAME_W - 40, 73);
+      this._hudTimeText.style.stroke = { color: 2497834, width: 3 };
       this._hudTimeText.visible = false;
       const pauseBtn = new Container();
-      pauseBtn.position.set(GAME_W - 42, 11);
+      pauseBtn.position.set(349, 50 / 3);
       pauseBtn.eventMode = "static";
       pauseBtn.cursor = "pointer";
-      const pauseBg = stone(26, 26);
-      const pauseTxt = new Text({
-        text: "⏸",
-        style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 13, fontWeight: "bold", fill: 16773580 }
-      });
-      pauseTxt.anchor.set(0.5);
-      pauseTxt.position.set(13, 13);
-      this._hudPauseTxt = pauseTxt;
-      pauseBtn.addChild(pauseBg, pauseTxt);
+      pauseBtn.hitArea = new Rectangle(-2, -4, 39, 41);
+      pauseBtn.addChild(nicheSprite("pause"));
       pauseBtn.on("pointerdown", (e) => {
         e.stopPropagation();
         this._togglePauseMenu();
@@ -124809,12 +125264,9 @@ ${message}`;
       );
       this._buildWheelDial();
       this._hudRoot.addChild(
-        this._cupBarGfx,
         this._barRippleGfx,
         this._cupBarText,
-        this._hudAvatarContainer,
         this._hudCupRankText,
-        this._seedBadgeContainer,
         this._hudTimeText,
         pauseBtn,
         this._wheelDial,
@@ -124830,87 +125282,36 @@ ${message}`;
     /** Нижняя каменная консоль внутри стены строго под освещённой кромкой пола (далеко от ⏸) */
     _buildWheelDial() {
       const floorTopY = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H;
-      const dockH = GAME_H - floorTopY;
       const dial = new Container();
       dial.position.set(0, floorTopY);
       dial.eventMode = "passive";
       dial.visible = this._dropMode !== "timer";
-      const dockBg = new Graphics().roundRect(10, 2, GAME_W - 20, dockH - 6, 10).fill({ color: 1708299, alpha: 0.96 }).stroke({ color: 13146701, width: 2 });
-      dockBg.eventMode = "none";
-      const winX = 20;
-      const winY = 8;
-      const winW = 172;
-      const winH = 40;
-      const wheelFrame = new Graphics().roundRect(winX, winY, winW, winH, 8).fill(2628112).stroke({ color: 14265693, width: 2 });
-      wheelFrame.eventMode = "none";
-      const mask = new Graphics().roundRect(winX + 4, winY + 4, winW - 8, winH - 8, 5).fill(16777215);
-      mask.eventMode = "none";
-      const rotor = new Container();
-      rotor.position.set(winX + winW * 0.5, winY + 126);
-      rotor.eventMode = "none";
-      const face = new Graphics().circle(0, 0, 118).fill(5718828).stroke({ color: 14530155, width: 2.5 });
-      rotor.addChild(face);
-      this._wheelSlots = [];
-      for (let i = 0; i < 16; i++) {
-        const a = i * Math.PI / 8 - Math.PI / 2;
-        const cosA = Math.cos(a);
-        const sinA = Math.sin(a);
-        const burnMark = new Graphics();
-        burnMark.visible = false;
-        const rushBadge = new Graphics().circle(cosA * 90, sinA * 90, 12.5).fill({ color: 14241311, alpha: 0.92 }).stroke({ color: 16770180, width: 2 });
-        rushBadge.visible = false;
-        const tick = new Graphics().moveTo(cosA * 102, sinA * 102).lineTo(cosA * 114, sinA * 114).stroke({ color: 16768416, width: 2.2 });
-        const t = new Text({
-          text: String(i),
-          style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 13, fontWeight: "bold", fill: 16770222 }
-        });
-        t.anchor.set(0.5);
-        t.position.set(cosA * 89, sinA * 89);
-        t.rotation = a + Math.PI / 2;
-        rotor.addChild(burnMark, rushBadge, tick, t);
-        this._wheelSlots.push({
-          tick,
-          label: t,
-          rushBadge,
-          burnMark,
-          lastStep: -999,
-          lastConsumed: true,
-          lastRush: false
-        });
-      }
-      rotor.mask = mask;
-      const pointer = new Graphics().poly([
-        winX + winW * 0.5 - 8,
-        winY - 1,
-        winX + winW * 0.5 + 8,
-        winY - 1,
-        winX + winW * 0.5,
-        winY + 11
-      ]).fill(16769443).stroke({ color: 3875344, width: 1.5 });
-      pointer.eventMode = "none";
-      const btnX = 202;
-      const btnY = 8;
-      const btnW = GAME_W - 20 - btnX;
-      const btnH = 40;
+      const winX = 2, winY = 5, winW = 204, winH = 53;
+      const wheelFrame = new Graphics().rect(winX, winY, winW, winH).fill({ color: 0, alpha: 0 });
+      const rotor = this.niches.rotor;
+      const btnX = 203, btnY = 16 / 3, btnW = 581 / 3, btnH = 44;
       const nextBtn = new Container();
       nextBtn.position.set(btnX, btnY);
       nextBtn.eventMode = "static";
       nextBtn.cursor = "pointer";
       nextBtn.hitArea = new Rectangle(-4, -4, btnW + 8, btnH + 8);
-      const btnBg = new Graphics().roundRect(0, 0, btnW, btnH, 8).fill({ color: 7227164, alpha: 0.98 }).stroke({ color: 15845230, width: 2 });
-      const countTxt = new Text({
-        text: tr("▼ СБРОС 3", "▼ DROP 3"),
-        style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 14, fontWeight: "bold", fill: 16773310, stroke: { color: 2495496, width: 3 } }
-      });
-      countTxt.anchor.set(0.5, 0.5);
-      countTxt.position.set(btnW * 0.5, 15);
-      const subTxt = new Text({
-        text: tr("КРУТИТЬ", "SPIN NOW"),
-        style: { fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif', fontSize: 9, fontWeight: "bold", fill: 16766858 }
-      });
-      subTxt.anchor.set(0.5, 0.5);
-      subTxt.position.set(btnW * 0.5, 30);
-      nextBtn.addChild(stone(btnW, btnH), btnBg, countTxt, subTxt);
+      nextBtn.addChild(this.buttonFace);
+      if (tr("СБРОС", "DROP") === "DROP") {
+        const sheet = this.buttonFace.texture;
+        const blank = new Sprite(new Texture({
+          source: sheet.source,
+          frame: new Rectangle(sheet.frame.x + 266, sheet.frame.y + 26, 206, 76)
+        }));
+        blank.scale.set(1 / 3);
+        blank.position.set(17, 8);
+        const label = new Text({ text: "DROP", style: { fontFamily: "Caesar Dressing", fontSize: 24, fill: 5318930 } });
+        label.anchor.set(0.5);
+        label.position.set(52, 21);
+        nextBtn.addChild(blank, label);
+      }
+      this.bonusCount.anchor.set(0.5);
+      this.bonusCount.position.set(123, 21);
+      nextBtn.addChild(...this.niches.seeds, this.bonusCount);
       nextBtn.on("pointerdown", (e) => {
         e.stopPropagation();
         nextBtn.scale.set(0.96);
@@ -124928,41 +125329,45 @@ ${message}`;
       fallLayer.eventMode = "none";
       const wheelGroup = new Container();
       wheelGroup.eventMode = "none";
-      wheelGroup.addChild(wheelFrame, rotor, mask, pointer, fallLayer);
+      wheelGroup.addChild(this.niches.shadow, rotor);
       const rushBanner = new Container();
-      rushBanner.position.set(20, 8);
+      rushBanner.position.set(615 / 3, 7);
       rushBanner.eventMode = "none";
       rushBanner.visible = false;
-      const rushW = GAME_W - 40;
-      const rushBg = new Graphics();
+      const rushBg = this.niches.rushTrack;
+      rushBg.setSize(571 / 3, 115 / 3);
+      const fillClip = new Graphics().poly([44, 18, 529, 18, 547, 47, 547, 67, 529, 95, 44, 95, 22, 67, 22, 47]).fill(16777215);
+      fillClip.scale.set(1 / 3);
+      const gauge = new Container();
+      gauge.mask = fillClip;
+      this._rushFill.position.set(22 / 3, 6);
+      this._rushFill.height = 77 / 3;
+      gauge.addChild(this._rushFill, this._rushSafe);
       const rushTitle = new Text({
-        text: tr("⚡ ЛИХОРАДКА  10.0с", "⚡ GOLD RUSH  10.0s"),
-        style: {
-          fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif',
-          fontSize: 14,
-          fontWeight: "bold",
-          fill: 16774581,
-          stroke: { color: 2822149, width: 3.5 }
-        }
-      });
-      rushTitle.anchor.set(0.5, 0.5);
-      rushTitle.position.set(rushW * 0.5, 13);
-      const rushSub = new Text({
         text: "",
         style: {
-          fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif',
-          fontSize: 9.5,
-          fontWeight: "bold",
-          fill: 16768921,
-          stroke: { color: 2362885, width: 2.5 }
+          fontFamily: "Caesar Dressing, sans-serif",
+          fontSize: 15.5,
+          fill: 16773320,
+          stroke: { color: 4859676, width: 3, join: "round" }
         }
       });
-      rushSub.anchor.set(0.5, 0.5);
-      rushSub.position.set(rushW * 0.5, 29);
-      rushBanner.addChild(rushBg, rushTitle, rushSub);
+      rushTitle.anchor.set(0.5);
+      rushTitle.position.set(571 / 6, 19);
+      rushBanner.addChild(rushBg, fillClip, gauge, rushTitle);
       const iceOverlay = new Graphics();
       iceOverlay.eventMode = "none";
-      dial.addChild(dockBg, wheelGroup, nextBtn, rushBanner, iceOverlay);
+      dial.addChild(
+        this.niches.rim,
+        nextBtn,
+        rushBanner,
+        wheelFrame,
+        wheelGroup,
+        nicheSprite("shade", 27, 27),
+        nicheSprite("stop", 24, 22),
+        fallLayer,
+        iceOverlay
+      );
       this._wheelDial = dial;
       this._wheelIceOverlay = iceOverlay;
       this._wheelGroup = wheelGroup;
@@ -124970,13 +125375,9 @@ ${message}`;
       this._rushBanner = rushBanner;
       this._rushBannerBg = rushBg;
       this._rushBannerTitle = rushTitle;
-      this._rushBannerSub = rushSub;
       this._wheelRotor = rotor;
       this._wheelFallLayer = fallLayer;
       this._wheelFrameGfx = wheelFrame;
-      this._wheelCountTxt = countTxt;
-      this._wheelSubTxt = subTxt;
-      this._wheelDropBtnBg = btnBg;
       this._wheelMagicFx.setWheelBounds(winX, floorTopY + winY, winW, winH, GAME_W - 40);
       this._syncWheelSlots();
     }
@@ -125009,6 +125410,12 @@ ${message}`;
     groundCharge(x, y) {
       this.weather.ground(x, y);
       this._showToast(tr("ЗАЗЕМЛЕНИЕ • СЕМЕЧКИ ×2", "GROUNDED • SEEDS ×2"), 9760511, 1.25);
+    }
+    stormCircuit(item) {
+      return this.isActive && this.weather.isCharged(item) ? this.weather.circuit : void 0;
+    }
+    steerStorm(item, x, y, dx, dy) {
+      if (this.isActive) this.weather.steer(item, x, y, dx, dy);
     }
     get stormMobility() {
       return this.isActive ? this.weather.mobility : 1;
@@ -125051,7 +125458,10 @@ ${message}`;
         return;
       }
       this.eventDuration = RUSH_DURATION_SEC;
+      this._wheelDropBtn.scale.set(1);
+      this._wheelDropBtn.position.set(203, 16 / 3);
       this._rushTimer = this.eventDuration;
+      this._updateWheelButtonVisual();
       this._overflowTimer = 0;
       this._rushSafeTime = 0;
       this._rushSeedTimer = this._rushWaveTimer = 0.55;
@@ -125072,86 +125482,22 @@ ${message}`;
       this._showToast(tr("⚡ ЗОЛОТАЯ ЛИХОРАДКА!\nСВОБОДНЫЕ ХОДЫ • СПЕШИ!", "⚡ GOLD RUSH!\nFREE MOVES • ACT FAST!"), 16764764, 2.6);
       this._tutorial.notifyDiscovery("gold_rush");
     }
+    _eventMark(step) {
+      if (this._dropMode !== "wheel" || !this._isRushStep(step)) return void 0;
+      const weather = weatherAt(step, RUSH_EVERY_N_WAVES);
+      return { gold: "event0", frost: "event1", storm: "event2" }[weather];
+    }
     _syncWheelSlots() {
-      if (this._wheelSlots.length !== 16) return;
-      const pos = this._wheelEmitted + this._wheelProgress;
-      const centerStep = Math.round(pos);
-      const mod16 = (centerStep % 16 + 16) % 16;
-      for (let slot = 0; slot < 16; slot++) {
-        const entry = this._wheelSlots[slot];
-        const diff = ((slot - mod16) % 16 + 16 + 8) % 16 - 8;
-        const stepIndex = centerStep + diff;
-        const isConsumed = stepIndex <= this._wheelEmitted || stepIndex <= 0;
-        const wasConsumedMark = stepIndex > 0 && stepIndex <= this._wheelEmitted;
-        const isRushStep = this._dropMode === "wheel" && this._isRushStep(stepIndex);
-        const isRush = !isConsumed && isRushStep;
-        if (entry.lastStep === stepIndex && entry.lastConsumed === isConsumed && entry.lastRush === isRushStep) {
-          continue;
-        }
-        entry.lastStep = stepIndex;
-        entry.lastConsumed = isConsumed;
-        entry.lastRush = isRushStep;
-        if (isConsumed) {
-          entry.tick.visible = false;
-          entry.rushBadge.visible = false;
-          entry.burnMark.visible = wasConsumedMark;
-          if (wasConsumedMark) {
-            const a = slot * Math.PI / 8 - Math.PI / 2;
-            const cosA = Math.cos(a);
-            const sinA = Math.sin(a);
-            entry.burnMark.clear().moveTo(cosA * 103, sinA * 103).lineTo(cosA * 113, sinA * 113).stroke({ color: 2496782, width: 1.6, alpha: 0.32, cap: "round" });
-            entry.label.visible = true;
-            entry.label.text = isRushStep ? "⚡" : String(stepIndex);
-            entry.label.style.fill = 2496782;
-            entry.label.alpha = 0.22;
-          } else {
-            entry.label.visible = false;
-          }
-        } else {
-          entry.tick.visible = true;
-          entry.label.visible = true;
-          entry.label.alpha = 1;
-          entry.rushBadge.visible = isRush;
-          entry.burnMark.visible = false;
-          entry.label.text = isRush ? "⚡" : String(stepIndex);
-          entry.label.style.fill = isRush ? 16775096 : 16770222;
-        }
-      }
+      this.niches.sync(this._wheelEmitted, this._dropMode, (step) => this._eventMark(step));
     }
     _spawnFallingWheelMark(stepIndex) {
-      if (stepIndex <= 0 || !this._wheelFallLayer || !this._wheelRotor || !this._wheelDial?.visible) return;
-      const slot = (stepIndex % 16 + 16) % 16;
-      const a = slot * Math.PI / 8 - Math.PI / 2;
-      const wa = a + this._wheelAngle;
-      const isRush = this._dropMode === "wheel" && this._isRushStep(stepIndex);
-      const mark = new Container();
-      mark.position.set(
-        this._wheelRotor.x + Math.cos(wa) * 96,
-        this._wheelRotor.y + Math.sin(wa) * 96
-      );
-      mark.rotation = wa + Math.PI / 2;
-      if (isRush) {
-        const badge = new Graphics().circle(0, 6, 12.5).fill({ color: 14241311, alpha: 0.95 }).stroke({ color: 16770180, width: 2 });
-        mark.addChild(badge);
-      }
-      const tick = new Graphics().moveTo(0, -6).lineTo(0, -18).stroke({ color: 16768416, width: 2.4 });
-      const lbl = new Text({
-        text: isRush ? "⚡" : String(stepIndex),
-        style: {
-          fontFamily: 'Caesar Dressing, "Segoe UI Emoji", sans-serif',
-          fontSize: 13,
-          fontWeight: "bold",
-          fill: isRush ? 16775096 : 16770222
-        }
-      });
-      lbl.anchor.set(0.5);
-      lbl.position.set(0, 7);
-      mark.addChild(tick, lbl);
+      if (stepIndex <= 0 || !this._wheelDial?.visible) return;
+      const mark = this.niches.fragment(stepIndex, this._eventMark(stepIndex));
       this._wheelFallLayer.addChild(mark);
       this._fallingMarks.push({
         view: mark,
-        vx: -22 - Math.random() * 28,
-        vy: -48 - Math.random() * 32,
+        vx: 58 + Math.random() * 22,
+        vy: -142 - Math.random() * 28,
         vr: (Math.random() < 0.5 ? -1 : 1) * (3.2 + Math.random() * 4.5),
         age: 0,
         maxAge: 0.95
@@ -125191,121 +125537,54 @@ ${message}`;
       const nextMode = isFrozen ? "frozen" : this._rushTimer > 0 ? "rush" : isSlow ? "slow" : this._wheelProgress < -0.05 ? "safe" : this._dropMode === "wheel" && this._isRushStep(this._wheelEmitted + 1) && this._wheelProgress >= 0.35 ? "near_rush" : "normal";
       if (nextMode === this._wheelFrameTintMode && nextMode !== "rush" && nextMode !== "frozen" && nextMode !== "slow") return;
       this._wheelFrameTintMode = nextMode;
-      const winX = 20;
-      const winY = 8;
-      const winW = 172;
-      const winH = 40;
-      let fill = 2628112;
-      let stroke = 14265693;
-      let width = 2;
-      if (nextMode === "frozen") {
-        fill = 1061450;
-        stroke = 10285311;
-        width = 2.6;
-      } else if (nextMode === "slow") {
-        const pulse = 0.5 + 0.5 * Math.sin(this._elapsed * 6);
-        fill = 3877392;
-        stroke = pulse > 0.5 ? 16770186 : 15051068;
-        width = 2.4;
-      } else if (nextMode === "rush") {
-        const pulse = 0.5 + 0.5 * Math.sin(this._elapsed * 14);
-        fill = 4528910;
-        stroke = pulse > 0.5 ? 16768875 : 16743222;
-        width = 2.6;
-      } else if (nextMode === "safe") {
-        fill = 1061678;
-        stroke = 6222550;
-        width = 2.4;
-      } else if (nextMode === "near_rush") {
-        fill = 3874576;
-        stroke = 16754491;
-        width = 2.3;
-      }
-      this._wheelFrameGfx.clear().roundRect(winX, winY, winW, winH, 8).fill(fill).stroke({ color: stroke, width });
+      this.niches.rotor.tint = nextMode === "frozen" ? 10479103 : nextMode === "safe" ? 10092511 : nextMode === "slow" ? 16770733 : 16777215;
     }
-    _updateWheelButtonVisual() {
-      if (!this._wheelCountTxt || !this._wheelSubTxt) return;
-      const btnW = GAME_W - 20 - 202;
-      const btnH = 40;
-      if (this._rushTimer > 0) {
+    _updateWheelButtonVisual(dt = 0) {
+      const active = this._rushTimer > 0;
+      this._rushSlide = Math.max(0, Math.min(1, this._rushSlide + (active ? 2 : -2) * dt));
+      const smooth = (t) => t * t * (3 - 2 * t);
+      const blend = smooth(Math.max(0, Math.min(1, active ? this._rushSlide * 1.9 : 1 - (1 - this._rushSlide) * 1.9)));
+      this._wheelGroup.y = 113 / 3 * smooth(this._rushSlide);
+      this._rushBanner.visible = active || blend > 0;
+      this._rushBanner.alpha = blend;
+      this._wheelDropBtn.visible = blend < 1;
+      this._wheelDropBtn.alpha = 1 - blend;
+      this._wheelDropBtn.eventMode = active || blend > 0.5 ? "none" : "static";
+      if (active) {
         this._displayedEarlyDropBonus = 0;
-        if (this._wheelGroup) this._wheelGroup.visible = false;
-        if (this._wheelDropBtn) {
-          this._wheelDropBtn.visible = false;
-          this._wheelDropBtn.eventMode = "none";
-        }
-        if (this._rushBanner) {
-          this._rushBanner.visible = true;
-          const rushW = GAME_W - 40;
-          const rushH = 40;
-          const frac = Math.max(0, Math.min(1, this._rushTimer / this.eventDuration));
-          const pulse = 0.5 + 0.5 * Math.sin(this._elapsed * 14);
-          this._rushBannerBg.clear().roundRect(0, 0, rushW, rushH, 8).fill({ color: 4134410, alpha: 0.98 });
-          const filled = (rushW - 4) * frac;
-          const safe = Math.min(filled, (rushW - 4) * this._rushSafeTime / this.eventDuration);
-          if (filled > safe) {
-            this._rushBannerBg.roundRect(2, 2, filled, rushH - 4, Math.min(6, filled / 2)).fill({ color: 12075798, alpha: 0.9 });
-          }
-          if (safe > 0) {
-            const left = 2 + filled - safe;
-            this._rushBannerBg.roundRect(left, 2, safe, rushH - 4, Math.min(6, safe / 2)).fill({ color: ROLLBACK_GLOW, alpha: 0.86 }).roundRect(left, 2, safe, rushH - 4, Math.min(6, safe / 2)).stroke({ color: 14745592, width: 1.4, alpha: 0.7 + pulse * 0.3 });
-          }
-          this._rushBannerBg.roundRect(0, 0, rushW, rushH, 8).stroke({ color: pulse > 0.5 ? 16770180 : 16747586, width: 2.4 });
-          this._rushBannerSub.text = this._wheelFreezeTimer > 0 ? tr("СБРОС ЗАМОРОЖЕН • ВРЕМЯ ИДЁТ", "DROPS FROZEN • TIMER RUNNING") : tr("СВОБОДНЫЕ ХОДЫ • НЕТ ПЕРЕПОЛНЕНИЯ", "FREE MOVES • NO OVERFLOW");
-          this._rushBannerTitle.text = tr(`⚡ ЛИХОРАДКА  ${this._rushTimer.toFixed(1)}с`, `⚡ GOLD RUSH  ${this._rushTimer.toFixed(1)}s`);
-        }
+        const scale = 175 / this.eventDuration;
+        const width = Math.min(175, this._rushTimer * scale);
+        this._rushFill.width = width;
+        const safe = Math.min(width, this._rushSafeTime * scale);
+        this._rushSafe.clear();
+        if (safe > 0) this._rushSafe.rect(22 / 3 + width - safe, 6, safe, 77 / 3).fill(ROLLBACK_GLOW);
+        const time = (Math.ceil(this._rushTimer * 10) / 10).toFixed(1);
+        this._rushBannerTitle.text = tr("ЛИХОРАДКА  " + time.replace(".", ",") + " с", "GOLD RUSH  " + time + "s");
         return;
       }
-      if (this._wheelGroup) this._wheelGroup.visible = true;
-      if (this._wheelDropBtn) {
-        this._wheelDropBtn.visible = true;
-        this._wheelDropBtn.eventMode = "static";
+      if (this._rushBanner.visible) {
+        this._rushFill.width = 0;
+        this._rushSafe.clear();
+        this._rushBannerTitle.text = tr("ЛИХОРАДКА  0,0 с", "GOLD RUSH  0.0s");
       }
-      if (this._rushBanner) this._rushBanner.visible = false;
       const bonus = this._burstQueue.length === 0 ? this._computeEarlyDropSeeds() : 0;
       this._displayedEarlyDropBonus = bonus;
-      const isFrozen = this._wheelFreezeTimer > 0;
-      const isSlow = !isFrozen && this._host.magicPauseSeconds > 0;
-      const hasSafeEnergy = this._dropMode === "wheel" && this._wheelProgress < -0.05;
-      const nextIsRush = this._dropMode === "wheel" && this._isRushStep(this._wheelEmitted + 1);
-      if (this._wheelDropBtnBg) {
-        this._wheelDropBtnBg.clear().roundRect(0, 0, btnW, btnH, 8).fill({ color: isFrozen ? 1457495 : hasSafeEnergy ? 1593929 : bonus > 0 ? 9394967 : 5387803, alpha: 0.32 }).stroke({ color: isFrozen ? 10285311 : hasSafeEnergy ? 6812374 : bonus > 0 ? 16770180 : 13146701, width: isFrozen || hasSafeEnergy || bonus > 0 ? 2.4 : 1.6 });
-      }
-      if (isFrozen) {
-        this._wheelCountTxt.text = tr(`❄️ ЛЁД  ${this._wheelFreezeTimer.toFixed(1)}с`, `❄️ FROZEN  ${this._wheelFreezeTimer.toFixed(1)}s`);
-        this._wheelCountTxt.style.fill = 14285311;
-        this._wheelSubTxt.text = tr("КОЛЕСО ЗАМЁРЗЛО", "WHEEL LOCKED IN ICE");
-        this._wheelSubTxt.style.fill = 9168127;
-        return;
-      }
-      if (hasSafeEnergy) {
-        this._wheelCountTxt.text = tr(`⏪ ЗАПАС  +${Math.abs(this._wheelProgress).toFixed(1)}`, `⏪ SAFE  +${Math.abs(this._wheelProgress).toFixed(1)}`);
-        this._wheelCountTxt.style.fill = 11075568;
-        this._wheelSubTxt.text = bonus > 0 ? tr(`СБРОС (+${bonus} 🌻)`, `TAP: DROP NOW (+${bonus} SEEDS)`) : isSlow ? tr("⏳ ЗАМЕДЛЕНИЕ 0.4×", "⏳ SLOW MOTION 0.4×") : tr("СВОБОДНЫЕ ХОДЫ", "FREE ACTION BUFFER");
-        this._wheelSubTxt.style.fill = 6812374;
-      } else if (bonus > 0) {
-        this._wheelCountTxt.text = tr(`▼ +${bonus} 🌻`, `▼ +${bonus} ${bonus === 1 ? "SEED" : "SEEDS"}`);
-        this._wheelCountTxt.style.fill = 16774061;
-        this._wheelSubTxt.text = nextIsRush ? tr("ДАЛЕЕ ⚡ 10с", "NEXT: ⚡ 10s RUSH!") : tr(`ВОЛНА: ${this._plannedWave.length}`, `NEXT WAVE: ${this._plannedWave.length}`);
-        this._wheelSubTxt.style.fill = nextIsRush ? 16757596 : 16769172;
-      } else {
-        this._wheelCountTxt.text = nextIsRush ? tr("⚡ ЛИХОРАДКА", "⚡ RUSH NEXT") : tr(`▼ СБРОС ${this._plannedWave.length}`, `▼ DROP ${this._plannedWave.length}`);
-        this._wheelCountTxt.style.fill = nextIsRush ? 16765286 : 15653293;
-        this._wheelSubTxt.text = this._burstQueue.length > 0 ? tr("СБРОС...", "DROPPING...") : this._dropMode === "wheel" ? tr("ИЛИ ТЯНИ ГРУЗ", "OR DRAG LOOT") : tr("БЕЗ БОНУСА", "NO BONUS YET");
-        this._wheelSubTxt.style.fill = nextIsRush ? 16756058 : 12953722;
-      }
+      const compact = bonus > this.niches.seeds.length;
+      this.bonusCount.visible = compact;
+      if (compact) this.bonusCount.text = `×${bonus}`;
+      this.niches.seeds.forEach((seed, i) => seed.visible = compact ? i === 0 : i < bonus);
+      this.buttonFace.tint = this._wheelFreezeTimer > 0 ? 11395071 : this._burstQueue.length ? 13351340 : 16777215;
     }
     _computeEarlyDropSeeds() {
       if (this._rushTimer > 0) return 0;
       const forfeitedSec = this._dropMode === "wheel" ? Math.max(0, (1 - Math.max(0, this._wheelProgress)) * 3) : Math.max(0, this._waveTimer);
-      if (forfeitedSec < 0.8) return 0;
-      return Math.min(3, Math.floor(forfeitedSec / 1.1) + 1);
+      return earlyDropSeeds(this._elapsed, forfeitedSec);
     }
     _dropBonusSeedsFromTop(count, fromWheelButton = false) {
       if (count <= 0) return;
       const centerX = GAME_W * 0.5;
-      const minX = WALL_W + 52;
-      const maxX = GAME_W - WALL_W - 52;
+      const minX = SIDE + 52;
+      const maxX = GAME_W - SIDE - 52;
       const spread = count === 1 ? 0 : Math.min(150, (count - 1) * 58);
       if (!fromWheelButton) {
         playVesselSeedChime(count);
@@ -125327,19 +125606,18 @@ ${message}`;
     _launchBonusSeedsFromButton(count) {
       if (count <= 0) return;
       const floorTopY = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H;
-      const btnX = 202;
-      const btnW = GAME_W - 20 - btnX;
-      const originX = btnX + btnW * 0.5;
+      const spacing = count > 3 ? 56 / (count - 1) : 28;
+      const originX = 366 - (count - 1) * spacing / 2;
       const originY = floorTopY + 24;
-      const minX = WALL_W + 48;
-      const maxX = GAME_W - WALL_W - 48;
+      const minX = SIDE + 48;
+      const maxX = GAME_W - SIDE - 48;
       const tex = canonicalSeedTexture;
       const baseScale = tex && tex.height > 0 ? 22 / tex.height : 1;
       this._host.playGoldenPop(originX, originY - 6, true);
       for (let i = 0; i < count; i++) {
         const sprite = new Sprite(tex ?? Texture.WHITE);
         sprite.anchor.set(0.5);
-        const startX = originX + (i - (count - 1) * 0.5) * 18 + (Math.random() - 0.5) * 10;
+        const startX = originX + (i - (count - 1) * 0.5) * spacing + (Math.random() - 0.5) * 10;
         const startY = originY;
         sprite.position.set(startX, startY);
         sprite.scale.set(baseScale * 0.82);
@@ -125448,7 +125726,7 @@ ${message}`;
         const age = elapsed - cycle * 0.9;
         if (!dropping && age < -this._dropMechTimer) continue;
         const seed = i * 73 + cycle * 31 + this._wheelEmitted * 13;
-        const origin = WALL_W + 8 + seed % 89 / 88 * (PLAY_W - 16);
+        const origin = SIDE + 8 + seed % 89 / 88 * (PLAY_W - 16);
         const x = origin + Math.sin(seed) * age * 14;
         const y = WALL_W + age * age * (170 + seed % 120);
         const alpha = 1 - (age / 0.9) ** 2;
@@ -125505,6 +125783,10 @@ ${message}`;
       this._wheelLastDrag = null;
       this.weather.clear();
       this._rushTimer = 0;
+      this._rushSlide = 0;
+      this._wheelDropBtn.scale.set(1);
+      this._wheelDropBtn.position.set(203, 16 / 3);
+      this._updateWheelButtonVisual();
       this._rushSafeTime = 0;
       this._rushWaveTimer = 0;
       this._telegraphShown = false;
@@ -125518,6 +125800,7 @@ ${message}`;
     start() {
       this.stop();
       this.isActive = true;
+      document.body.classList.add("niches-active");
       if (typeof location !== "undefined" && location.origin === "http://127.0.0.1:5199") {
         try {
           const key = "cauldron_domino_restored_20261226";
@@ -125542,7 +125825,7 @@ ${message}`;
       this._burialBreatherCooldown = 0;
       this._wheelProgress = 0;
       this._wheelEmitted = 0;
-      this._wheelAngle = 0;
+      this._wheelAngle = this._wheelRotor.rotation = 0;
       this._wheelVel = 0;
       this._wheelTickMark = 0;
       this._pendingWheelRollback = null;
@@ -125550,9 +125833,14 @@ ${message}`;
       this._wheelLastDrag = null;
       this.weather.clear();
       this._rushTimer = 0;
+      this._rushSlide = 0;
+      this._wheelDropBtn.scale.set(1);
+      this._wheelDropBtn.position.set(203, 16 / 3);
+      this._updateWheelButtonVisual();
       this._rushSafeTime = 0;
       this._rushWaveTimer = 0;
       this._wheelFrameTintMode = "normal";
+      this.niches.rotor.tint = 16777215;
       this._clearFallingWheelMarks();
       this._syncWheelSlots();
       if (this._wheelDial) this._wheelDial.visible = this._dropMode !== "timer";
@@ -125628,8 +125916,9 @@ ${message}`;
         }
         this._planNextWave(4);
       }
+      this.fedya.reset();
       this.actors.reset();
-      this._host.actorLayer.addChild(this.actors.alcove, this.actors.masha);
+      this._host.actorLayer.addChild(this.actors.masha);
       this._host.layerWorldFx.addChild(this.actors.cat, this.actors.charge, this._worldOverlay);
       this._host.layerUi.addChild(this._hudRoot);
       this._drawDangerLine(0);
@@ -125642,6 +125931,7 @@ ${message}`;
       this._decree = null;
       this._decreeFlash.clear();
       this.isActive = false;
+      document.body.classList.remove("niches-active");
       this._pendingWheelRollback = null;
       wheelAudio.cancelScheduled();
       this._magnetSlowScale = 1;
@@ -125649,8 +125939,8 @@ ${message}`;
       this._closePauseMenu();
       this._unbindPauseShortcut();
       this._tutorial.stop();
+      this.fedya.reset();
       this.actors.reset();
-      this.actors.alcove.removeFromParent();
       this.actors.masha.removeFromParent();
       this.actors.cat.removeFromParent();
       this.actors.charge.removeFromParent();
@@ -125728,7 +126018,7 @@ ${message}`;
       if (this._rushTimer > 0 && chainCount >= 3) {
         const seconds = Math.min(RUSH_MAX_SAFE_SEC, chainCount - 2);
         const duration = Math.min(0.42, this._rushTimer * 0.5);
-        const px = (GAME_W - 44) / this.eventDuration;
+        const px = 175 / this.eventDuration;
         const remaining = Math.max(0, this._rushTimer - duration);
         const width = Math.min(seconds, remaining) * px;
         this._wheelMagicFx.spawnTransfer("rollback", x, y, {
@@ -125736,7 +126026,7 @@ ${message}`;
           count: 6 + seconds * 2,
           burstPop: mode === "wave_collapse",
           target: {
-            x: this._rushBanner.x + 2 + remaining * px - width,
+            x: this._rushBanner.x + 22 / 3 + remaining * px - width,
             y: this._wheelDial.y + this._rushBanner.y + 20,
             width
           },
@@ -125807,14 +126097,14 @@ ${message}`;
       sprite.scale.set(scale * (target === "counter" ? 1.45 : 1.25));
       sprite.position.set(worldX, worldY);
       this._flyingSeedLayer.addChild(sprite);
-      const barX = 28;
-      const barW = 204;
+      const barX = 54;
+      const barW = 217;
       const lvl = this._levelUpsDone;
       const prevT = getCupMilestoneForRank(lvl);
       const nextT = getCupMilestoneForRank(lvl + 1);
       const prog = Math.max(0, Math.min(1, (this._host.totalSeeds - prevT) / Math.max(1, nextT - prevT)));
-      const targetX = target === "counter" ? 224 : barX + 24 + Math.max(8, (barW - 26) * prog);
-      const targetY = 24;
+      const targetX = target === "counter" ? 286 : barX + Math.max(8, barW * prog);
+      const targetY = 33.5;
       const sideBend = (worldX < GAME_W * 0.5 ? -1 : 1) * (35 + Math.random() * 40);
       const ctrlX = (worldX + targetX) * 0.5 + sideBend;
       const ctrlY = Math.min(worldY, targetY) - (30 + Math.random() * 35);
@@ -125935,6 +126225,14 @@ ${message}`;
       this._cutsceneSubtitle.alpha = textAlpha;
       this._cutsceneTitle.scale.set(1 + (flash >= 0 && flash < 0.4 ? Math.sin(flash / 0.4 * Math.PI) * 0.18 : 0));
     }
+    onCaesarImpact(a, b, contact) {
+      if (!this.isActive || this._deathTriggered || this.fedya.caesarHit.coolingDown) return;
+      const bird = a.label === "caesar" ? a : b;
+      const load = bird === a ? b : a;
+      if (load.isStatic || load.mass < 18 || load.position.y >= bird.position.y || load.velocity.y < 240 || load.velocity.y - bird.velocity.y < 240) return;
+      const hit = contact.points.find((p) => (bird === a ? -p.normal.y : p.normal.y) > 0.35);
+      if (hit) this.fedya.caesarHit.emit(this._host.layerWorldFx, hit.point.x, hit.point.y);
+    }
     update(dtSeconds) {
       if (!this.isActive || this._deathTriggered || this._host.isDeadOrEnded) return;
       if (this._cutsceneAge !== null) {
@@ -125961,6 +126259,7 @@ ${message}`;
           this._host.removeItem(item);
         }
       }
+      this.fedya.update(this._host, dtSeconds * this._magnetSlowScale);
       this.actors.update(
         dtSeconds,
         this._host.totalSeeds,
@@ -125991,8 +126290,9 @@ ${message}`;
       this._drawSlowMoVignette();
       const worldDt = dtSeconds * this._magnetSlowScale;
       this._elapsed += worldDt;
+      this.weather.beginPairs();
       if (this._architect && !this.isPaused) {
-        attractPairs(this._host.items, this._host.draggingItem, worldDt, this._host.canAttractPair);
+        attractPairs(this._host.items, this._host.draggingItem, worldDt, this._host.canAttractPair, (a, b) => this.weather.notePair(a, b));
       }
       this._magnetWheelFxCooldown = Math.max(0, this._magnetWheelFxCooldown - dtSeconds);
       this._updateFlyingSeeds(dtSeconds);
@@ -126030,7 +126330,6 @@ ${message}`;
       const waveDt = worldDt * waveSpeedMult;
       if (this._dropMode === "wheel" || this._rushTimer > 0) {
         if (this._wheelDial) this._wheelDial.visible = true;
-        this._updateWheelButtonVisual();
         this._updateWheelFrameStyle();
         if (!wheelFrozen || this._rushTimer > 0) {
           if (this._rushTimer > 0) {
@@ -126068,6 +126367,7 @@ ${message}`;
               const spawned = drop.magnet ? this._spawnMagnet(drop.x, drop.magnet) : drop.relic ? this._spawnDragRelic(drop.x, drop.relic) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
               if (drop.specialKind) this._tutorial.notifyDiscovery(drop.specialKind);
               this._itemSpawnTime.set(spawned, this._elapsed);
+              if (!this._burstQueue.length) this.fedya.drop(this._host, drop.x);
               if (drop.stormStrike) this.weather.strike(spawned);
               this._burstStepTimer = BURST_STEP_SEC;
               if (this._burstQueue.length === 0) {
@@ -126078,6 +126378,7 @@ ${message}`;
           } else {
             const dragging = this._host.draggingItem;
             if (dragging && !dragging.body.weatherLocked && dragging.type !== ItemType.SEED) {
+              this._wheelProgress += this.weather.wheelRate * dtSeconds * hourglassWheelMult;
               if (this._wheelLastDrag && this._wheelLastDrag.item === dragging) {
                 const rawDist = Math.hypot(
                   dragging.x - this._wheelLastDrag.x,
@@ -126143,7 +126444,7 @@ ${message}`;
         }
         this._wheelTickMark = curTickMark;
         const rushFrac = this._rushTimer > 0 ? Math.max(0, Math.min(1, 1 - this._rushWaveTimer / RUSH_RAIN_INTERVAL_SEC)) * 0.35 : Math.min(1, this._wheelProgress);
-        const targetAngle = -(this._wheelEmitted + rushFrac) * Math.PI / 8;
+        const targetAngle = -(this._wheelEmitted + rushFrac) * tickAngle;
         const step = Math.min(0.05, Math.max(0, dtSeconds));
         this._wheelVel += ((targetAngle - this._wheelAngle) * 95 - this._wheelVel * 11) * step;
         this._wheelAngle += this._wheelVel * step;
@@ -126162,6 +126463,7 @@ ${message}`;
               const spawned = drop.magnet ? this._spawnMagnet(drop.x, drop.magnet) : drop.relic ? this._spawnDragRelic(drop.x, drop.relic) : this._host.spawnCauldronItem(drop.type, drop.x, drop.specialKind);
               if (drop.specialKind) this._tutorial.notifyDiscovery(drop.specialKind);
               this._itemSpawnTime.set(spawned, this._elapsed);
+              if (!this._burstQueue.length) this.fedya.drop(this._host, drop.x);
               if (drop.stormStrike) this.weather.strike(spawned);
               this._burstStepTimer = BURST_STEP_SEC;
               if (this._burstQueue.length === 0) {
@@ -126188,16 +126490,16 @@ ${message}`;
         if (showDial) {
           const interval = Math.max(0.5, this._getWaveInterval());
           const frac = this._burstQueue.length > 0 ? 1 : Math.max(0, Math.min(1, 1 - this._waveTimer / interval));
-          const targetAngle = -(this._wheelEmitted + frac) * Math.PI / 8;
+          const targetAngle = -(this._wheelEmitted + frac) * tickAngle;
           const step = Math.min(0.05, Math.max(0, dtSeconds));
           this._wheelVel += ((targetAngle - this._wheelAngle) * 95 - this._wheelVel * 11) * step;
           this._wheelAngle += this._wheelVel * step;
           if (this._wheelRotor) this._wheelRotor.rotation = this._wheelAngle;
           this._syncWheelSlots();
           this._updateFallingWheelMarks(dtSeconds);
-          this._updateWheelButtonVisual();
         }
       }
+      this._updateWheelButtonVisual(dtSeconds);
       this._drawTelegraph();
       this._updateDropMechanism(dtSeconds);
       const floor = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H;
@@ -126354,7 +126656,6 @@ ${message}`;
     _openPauseMenu() {
       if (this._pauseMenuOpen) return;
       this._pauseMenuOpen = true;
-      this._hudPauseTxt.text = "▶";
       this._clearPauseOverlay();
       const root = new Container();
       root.eventMode = "static";
@@ -126487,7 +126788,6 @@ ${message}`;
     }
     _closePauseMenu() {
       this._pauseMenuOpen = false;
-      if (this._hudPauseTxt) this._hudPauseTxt.text = "⏸";
       this._clearPauseOverlay();
     }
     _clearPauseOverlay() {
@@ -126551,10 +126851,10 @@ ${message}`;
       this._plannedWave = lanes.map((laneIdx, index) => {
         const type = types[index];
         const cfg = ITEMS[type];
-        const laneCenter = WALL_W + innerPad + stepW * (laneIdx + 0.5);
+        const laneCenter = SIDE + innerPad + stepW * (laneIdx + 0.5);
         const jitter = (Math.random() - 0.5) * Math.min(26, stepW * 0.55);
         const margin = Math.max(24, cfg.size + 6);
-        const x = Math.max(WALL_W + margin, Math.min(WALL_W + PLAY_W - margin, laneCenter + jitter));
+        const x = Math.max(SIDE + margin, Math.min(SIDE + PLAY_W - margin, laneCenter + jitter));
         return { type, x };
       });
       const nextWaveIdx = this._waveNumber + 1;
@@ -126585,7 +126885,7 @@ ${message}`;
           const slot = options[Math.floor(Math.random() * options.length)];
           if (slot) {
             slot.type = pair;
-            const margin = WALL_W + Math.max(24, ITEMS[pair].size + 6);
+            const margin = SIDE + Math.max(24, ITEMS[pair].size + 6);
             slot.x = Math.min(GAME_W - margin, Math.max(margin, slot.x));
           }
         }
@@ -126826,8 +127126,8 @@ ${message}`;
       const pulse = clamped > 0 ? 0.55 + 0.45 * Math.sin(this._elapsed * 18) : 0.32;
       const color = clamped > 0 ? 16726843 : 16743252;
       const width = clamped > 0 ? 3 : 1.5;
-      const startX = WALL_W + 4;
-      const endX = GAME_W - WALL_W - 4;
+      const startX = SIDE + 4;
+      const endX = GAME_W - SIDE - 4;
       const dash = 12;
       const gap = 8;
       for (let x = startX; x < endX; x += dash + gap) {
@@ -126856,7 +127156,7 @@ ${message}`;
       }
       if (activeDrops.length === 0) return;
       const ratio = this._burstQueue.length > 0 ? 1 : this._rushTimer > 0 ? Math.max(0, Math.min(1, 1 - this._rushWaveTimer / TELEGRAPH_LEAD_SEC)) : this._dropMode === "wheel" ? Math.max(0, Math.min(1, (this._wheelProgress - 0.55) / 0.45)) : Math.max(0, Math.min(1, 1 - this._waveTimer / TELEGRAPH_LEAD_SEC));
-      const topY = WALL_W + 14;
+      const topY = WALL_W + 25;
       activeDrops.forEach((drop, idx) => {
         const x = drop.x;
         const isGold = drop.magnet === "gold_magnet";
@@ -126908,7 +127208,7 @@ ${message}`;
       const start = this._paper.toLocal(position, layer);
       if (!this.isActive || this._deathTriggered) return;
       const item = this._host.spawnPaper(
-        Math.max(WALL_W + 21, Math.min(GAME_W - WALL_W - 21, start.x)),
+        Math.max(SIDE + 21, Math.min(GAME_W - SIDE - 21, start.x)),
         start.y,
         menuTexture("tutorialRoll")
       );
@@ -126925,21 +127225,21 @@ ${message}`;
       const minScale = isHourglass ? HOURGLASS_SLOWMO_SCALE : MAGNET_SLOWMO_SCALE;
       const intensity = Math.max(0, Math.min(1, (1 - this._magnetSlowScale) / Math.max(0.01, 1 - minScale)));
       if (intensity <= 0.02) return;
-      const pad = WALL_W - 2;
+      const pad = SIDE, top = 60;
       const w = GAME_W - pad * 2;
-      const h = GAME_H - pad * 2;
+      const h = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX - top;
       if (isHourglass) {
-        this._slowMoVignette.rect(pad, pad, w, h).fill({ color: 4007432, alpha: 0.13 * intensity });
-        this._slowMoVignette.rect(pad + 2, pad + 2, w - 4, h - 4).stroke({ color: 16765547, width: 5, alpha: 0.3 * intensity });
+        this._slowMoVignette.rect(pad, top, w, h).fill({ color: 4007432, alpha: 0.13 * intensity });
+        this._slowMoVignette.rect(pad + 2, top + 2, w - 4, h - 4).stroke({ color: 16765547, width: 5, alpha: 0.3 * intensity });
         for (let i = 0; i < 14; i++) {
           const px = pad + 18 + i * 67 % Math.max(1, w - 36);
-          const py = pad + (this._elapsed * (28 + i % 4 * 11) + i * 53) % Math.max(1, h - 24);
+          const py = top + (this._elapsed * (28 + i % 4 * 11) + i * 53) % Math.max(1, h - 24);
           const r = i % 3 === 0 ? 2.1 : 1.3;
           this._slowMoVignette.circle(px, py, r).fill({ color: 16770716, alpha: (0.28 + i % 3 * 0.12) * intensity });
         }
       } else {
-        this._slowMoVignette.rect(pad, pad, w, h).fill({ color: 731709, alpha: 0.14 * intensity });
-        this._slowMoVignette.rect(pad + 2, pad + 2, w - 4, h - 4).stroke({ color: 6812415, width: 5, alpha: 0.28 * intensity });
+        this._slowMoVignette.rect(pad, top, w, h).fill({ color: 731709, alpha: 0.14 * intensity });
+        this._slowMoVignette.rect(pad + 2, top + 2, w - 4, h - 4).stroke({ color: 6812415, width: 5, alpha: 0.28 * intensity });
       }
     }
     // The travelling badge and the dial share a single handoff frame.
@@ -126958,7 +127258,7 @@ ${message}`;
       this._reserveBadge.visible = visible && count > 1;
       this._badge.visible = visible && count > 0 && this.shieldFlight < 1;
       const pos = this._host.caesarPos;
-      const side = pos.x > GAME_W - WALL_W - 50 ? -1 : 1;
+      const side = pos.x > GAME_W - SIDE - 50 ? -1 : 1;
       if (this._reserveBadge.visible) {
         this._reserveBadge.position.set(pos.x + side * 33, Math.max(54, pos.y + 7 + Math.sin(this._elapsed * 3 - 0.6) * 3));
       }
@@ -126995,41 +127295,25 @@ ${message}`;
       if (this._devRunTimeEl) {
         this._devRunTimeEl.textContent = `${this._formatTime(this._elapsed)} (${Math.floor(this._elapsed)}s) · W${this._waveNumber}`;
       }
-      if (canonicalSeedTexture && this._seedBadgeIcon.texture !== canonicalSeedTexture) {
-        this._seedBadgeIcon.texture = canonicalSeedTexture;
-        if (canonicalSeedTexture.height > 0) {
-          this._seedBadgeIcon.scale.set(34 / canonicalSeedTexture.height);
-        }
-      }
-      this._seedBadgeText.text = `${seeds}`;
-      fitLabel(this._seedBadgeText, 39);
-      const badgeScale = 1 + Math.max(this._barImpactPulse, this._seedBadgePulse * 1.35) * 0.18;
-      this._seedBadgeContainer.scale.set(badgeScale);
+      this.niches.seeds.forEach((seed) => seed.alpha = this._wheelFreezeTimer > 0 ? 0.55 : 1);
       const prevTarget = getCupMilestoneForRank(lvl);
       const nextTarget = getCupMilestoneForRank(lvl + 1);
       const span = Math.max(1, nextTarget - prevTarget);
       const progress = Math.max(0, Math.min(1, (seeds - prevTarget) / span));
-      const barX = 28;
-      const barY = 16;
-      const barW = 204;
-      const barH = 16;
-      const g = this._cupBarGfx;
-      g.clear();
-      g.roundRect(barX, barY, barW, barH, 8);
-      g.fill({ color: 2496270, alpha: 0.96 });
-      g.stroke({ color: this._barImpactPulse > 0.1 ? 16770180 : 9068845, width: 1.2 + this._barImpactPulse * 0.8 });
-      if (progress > 0.01) {
-        const fillW = Math.max(16, (barW - 2) * progress);
-        g.roundRect(barX + 1, barY + 1, fillW, barH - 2, 7);
-        g.fill({ color: this._barImpactPulse > 0.15 ? 16105025 : 14261030, alpha: 0.94 });
-      }
+      const barY = 73 / 3, barH = 55 / 3;
+      this.amber.visible = progress > 0;
+      this.amber.width = Math.max(1, 217 * progress);
+      this.amber.tint = this._barImpactPulse > 0.1 ? 16774066 : 16777215;
       this._barRippleGfx.clear();
       if (this._barImpactPulse > 0.02) {
         const r = 4 + (1 - this._barImpactPulse) * 16;
         this._barRippleGfx.circle(this._barImpactX, barY + barH * 0.5, r).stroke({ color: 16773283, width: 2 * this._barImpactPulse, alpha: this._barImpactPulse * 0.85 });
       }
       this._cupBarText.text = `${seeds} / ${nextTarget}`;
-      this._cupBarText.position.set(barX + 26 + (barW - 26) * 0.5, barY + barH * 0.5);
+      this._cupBarText.position.set(Math.min(
+        265 - this._cupBarText.width / 2,
+        Math.max(59, 54 + 217 * progress) + 6 + this._cupBarText.width / 2
+      ), 33.5);
     }
     _formatTime(sec) {
       const s = Math.max(0, Math.floor(sec));
@@ -127207,11 +127491,12 @@ ${message}`;
         const p2 = this._hudRoot.toLocal(this._host.caesarPos, this._worldOverlay);
         return new Ellipse(p2.x, p2.y - 7, 42, 48);
       }
-      const rush = this._wheelDial.visible && this._rushBanner.visible;
+      const rush = this._wheelDial.visible && this._rushTimer > 0;
       const frame = rush ? this._rushBannerBg : this._wheelFrameGfx;
       const bounds = frame.getLocalBounds();
       const p = this._hudRoot.toLocal({ x: bounds.x, y: bounds.y }, frame);
-      return new RoundedRectangle(p.x, p.y, bounds.width, bounds.height, 9);
+      const corner = this._hudRoot.toLocal({ x: bounds.x + bounds.width, y: bounds.y + bounds.height }, frame);
+      return new RoundedRectangle(p.x, p.y, corner.x - p.x, corner.y - p.y, 9);
     }
     _drawMagicGuide() {
       const drag = this._magicDrag;
@@ -127435,7 +127720,7 @@ ${message}`;
     }
     _updateVortex(m, mx, my, dt) {
       const floor = GAME_H - WALL_W - CAULDRON_FLOOR_RAISE_PX + FLOOR_LIT_PLANE_H * 0.5;
-      const shiftX = vortexInset(mx - WALL_W) - vortexInset(GAME_W - WALL_W - mx);
+      const shiftX = vortexInset(mx - SIDE) - vortexInset(GAME_W - SIDE - mx);
       const shiftY = vortexInset(my - WALL_W) - vortexInset(floor - my);
       const x = mx + shiftX;
       const y = my + shiftY;
@@ -127688,7 +127973,25 @@ ${message}`;
       toggleBtn.style.cssText = "pointer-events:auto;background:#24160e;color:#ffd97d;border:1px solid #b8873d;border-radius:8px;padding:6px 10px;cursor:pointer;font-weight:700;font-size:11px;box-shadow:0 2px 8px rgba(0,0,0,0.45);";
       const body = document.createElement("div");
       body.style.cssText = `pointer-events:auto;width:236px;background:rgba(20,12,8,0.94);border:1px solid #b8873d;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,0.6);max-height:${devRight ? "56vh" : "90vh"};overflow-y:auto;`;
-      let open = window.innerWidth >= 680;
+      let open = !!devRight || window.innerWidth >= window.innerHeight * 9 / 16 + 560;
+      if (!devRight) {
+        wrap.className = "niches-tools";
+        toggleBtn.title = toggleBtn.textContent;
+        const style = document.createElement("style");
+        style.textContent = `
+        @media (max-aspect-ratio: 1/1) {
+          body.niches-active .niches-tools { top: 14vh !important; right: 1px !important; }
+          body.niches-active .niches-tools > button, body.niches-active #game-log-button {
+            font-size: 0 !important; padding: 3px !important; opacity: .8;
+          }
+          body.niches-active .niches-tools > button::after { content: '⚙'; font-size: 14px; }
+          body.niches-active #game-log-button { right: 1px !important; bottom: 14vh !important; }
+          body.niches-active #game-log-button::after { content: '🐛'; font-size: 13px; }
+          body.niches-active .niches-tools > div { max-height: 72vh !important; }
+        }
+      `;
+        wrap.appendChild(style);
+      }
       body.style.display = open ? "flex" : "none";
       toggleBtn.onclick = () => {
         open = !open;
@@ -127741,6 +128044,10 @@ ${message}`;
       eventButton("gold", tr("Золотая лихорадка", "Gold rush"), "#805212");
       eventButton("frost", tr("Вечная мерзлота", "Permafrost"), "#185675");
       eventButton("storm", tr("Магнитная буря", "Magnetic storm"), "#573887");
+      body.appendChild(mkBtn(tr("🕊 Сбросить Федю", "🕊 Drop Fedya"), "#514581", () => {
+        if (!this.isActive || this._deathTriggered || this._host.isDeadOrEnded) return;
+        this.fedya.drop(this._host);
+      }));
       body.appendChild(mkSec(tr("Кинуть предмет", "Drop item")));
       const tabs = document.createElement("div");
       tabs.style.cssText = "display:flex;gap:3px;flex:none;";
@@ -128775,6 +129082,9 @@ ${message}`;
         impactAudio.onCollision(bodyA, bodyB, manifold);
         frictionAudio.onSubstepCollision(bodyA, bodyB, manifold);
         pigeonAudio.onSubstepCollision(bodyA, bodyB, manifold);
+        if (bodyA.label === "caesar" || bodyB.label === "caesar") {
+          this._cauldronMode?.onCaesarImpact(bodyA, bodyB, manifold);
+        }
         this._runCycle?.onSubstepCollision(bodyA, bodyB, manifold);
       });
       this._buildHud();
@@ -131081,8 +131391,8 @@ ${message}`;
         const offsetXRight = item.body.aabb.maxX - item.body.position.x;
         const offsetYTop = item.body.position.y - item.body.aabb.minY;
         const offsetYBottom = item.body.aabb.maxY - item.body.position.y;
-        const safeMinX = ox + WALL_W + offsetXLeft + 3;
-        const safeMaxX = ox + clampToChamber.width - WALL_W - offsetXRight - 3;
+        const safeMinX = ox + (clampToChamber.levelDef?.sideWallInset ?? WALL_W) + offsetXLeft + 3;
+        const safeMaxX = ox + clampToChamber.width - (clampToChamber.levelDef?.sideWallInset ?? WALL_W) - offsetXRight - 3;
         const safeMinY = oy + WALL_W + offsetYTop + 3;
         const safeMaxY = oy + chH - WALL_W - offsetYBottom - 3;
         const clampedX = Math.max(safeMinX, Math.min(safeMaxX, x));
@@ -131103,7 +131413,7 @@ ${message}`;
       const ch = this._currentChamber;
       const ox = ch ? ch.offsetX : 0;
       const oy = ch ? ch.offsetY : 0;
-      const x = ox + WALL_W + cfg.size + Math.random() * (PLAY_W - cfg.size * 2);
+      const x = ox + WALL_W + cfg.size + Math.random() * (PLAY_W$1 - cfg.size * 2);
       const spawnY = oy + WALL_W + 15;
       const item = this._spawnItem(type, x, spawnY, 0, this._currentChamber);
       item.body.velocity.set((Math.random() - 0.5) * 30, 220);
@@ -131125,6 +131435,9 @@ ${message}`;
     previewCatBreakout() {
       if (this._cauldronSeedVault?.isActive || this._isCaesarDead || this._isDeadendGameEnded) return false;
       return this._runCycle?.previewCatBreakout() ?? false;
+    }
+    get usesNichesHud() {
+      return !!this._cauldronMode?.isActive && !this._cauldronSeedVault?.isActive && !this._mainMenuOverlay;
     }
     startCauldronMode() {
       this._exitCauldronSeedVault();
@@ -131278,6 +131591,7 @@ ${message}`;
       this.playGeneratedRoom(def.id, Math.floor(Math.random() * 1e9), false, def, false, 0);
       this._currentChamber.setAlpha(1);
       this._roomText.visible = false;
+      this._cauldronMode.niches.mount(this._currentChamber.view);
       this._cauldronMode.start();
       this._tetherSystem.canRipOutAtMaxStrain = (this._runCycle?.cupRank ?? 0) >= CAULDRON_MAX_CUP_RANK;
       if (this._runCycle) this._runCycle.crush.lethalSeconds = 12;
@@ -131450,6 +131764,13 @@ ${message}`;
       this._runCycle?.onPointerMove(globalX, globalY);
       if (this._isRoomCompleted) return;
       const worldPt = this._worldContainer.toLocal(new Point(globalX, globalY));
+      if (this._dragging) this._cauldronMode?.steerStorm(
+        this._dragging,
+        worldPt.x,
+        worldPt.y,
+        worldPt.x - this._lastPointer.x,
+        worldPt.y - this._lastPointer.y
+      );
       this._lastPointer = { x: worldPt.x, y: worldPt.y };
       this._tetherSystem.updatePointer(worldPt);
       this._cauldronMode?.moveMagicDrag(globalX, globalY);
@@ -132639,8 +132960,8 @@ ${message}`;
       this._updateRunningSeedNumbers(dtSeconds);
       if (this._currentChamber) {
         this._world.shaftFloorY = this._currentChamber.offsetY + this._currentChamber.floorY + FLOOR_LIT_PLANE_H * 0.5;
-        this._world.shaftMinX = this._currentChamber.offsetX + WALL_W - WALL_LIT_PLANE_W * 0.5;
-        this._world.shaftMaxX = this._currentChamber.offsetX + this._currentChamber.width - WALL_W + WALL_LIT_PLANE_W * 0.5;
+        this._world.shaftMinX = this._currentChamber.offsetX + this._currentChamber.sideInset;
+        this._world.shaftMaxX = this._currentChamber.offsetX + this._currentChamber.width - this._currentChamber.sideInset;
         const ch = this._currentChamber;
         const bottomPortal = ch.entrance?.side === "bottom" ? ch.entrance : ch.exit?.side === "bottom" ? ch.exit : ch.bonusPortal?.side === "bottom" ? ch.bonusPortal : null;
         const descendingPastHatch = this._isRoomTransitioning && ch.exit?.side === "bottom" && this._transitionTargetChamber && this._transitionTargetChamber.offsetY > ch.offsetY && this._caesar.body.aabb.minY > this._world.shaftFloorY;
@@ -132836,7 +133157,13 @@ ${message}`;
       this._mergeVfx.update(dtSeconds);
       if (this._dragging) {
         this._merge.extracting = this._pileEffort.pulling && !!this._world.dragJoint?.isSuperStrength;
-        this._merge.updateMagnetism(this._dragging.body.weatherLocked ? null : this._dragging, this._lastPointer.x, this._lastPointer.y, dtSeconds);
+        this._merge.updateMagnetism(
+          this._dragging.body.weatherLocked ? null : this._dragging,
+          this._lastPointer.x,
+          this._lastPointer.y,
+          dtSeconds,
+          this._cauldronMode?.stormCircuit(this._dragging)
+        );
         this._merge.extracting = false;
       } else {
         this._merge.updateMagnetism(null, void 0, void 0, dtSeconds);
@@ -132929,8 +133256,8 @@ ${message}`;
           const normalFloorLimitY = oy + chH - bottomThickness + FLOOR_LIT_PLANE_H * 0.5;
           const closedBottomDoorTopY = oy + chH - bottomThickness;
           const ceilLimitY = oy + WALL_W;
-          const leftLimitX = ox + WALL_W - WALL_LIT_PLANE_W * 0.5;
-          const rightLimitX = ox + ch.width - WALL_W + WALL_LIT_PLANE_W * 0.5;
+          const leftLimitX = ox + ch.sideInset;
+          const rightLimitX = ox + ch.width - ch.sideInset;
           const bottomPortal = ch.entrance?.side === "bottom" ? ch.entrance : ch.exit?.side === "bottom" ? ch.exit : ch.bonusPortal?.side === "bottom" ? ch.bonusPortal : null;
           const topPortal = ch.entrance?.side === "top" ? ch.entrance : ch.exit?.side === "top" ? ch.exit : ch.bonusPortal?.side === "top" ? ch.bonusPortal : null;
           for (const item of ch.items) {
@@ -138646,10 +138973,26 @@ ${message}`;
       };
       window.addEventListener("keydown", this._onKeyDown);
     }
+    _stone;
+    _niches = false;
+    setNiches(active) {
+      if (this._niches === active) return;
+      this._niches = active;
+      if (!this._stone) this._stone = this.addChildAt(nicheSprite("sound"), 0);
+      this._stone.visible = active;
+      this.position.set(active ? 935 / 3 : GAME_W - 72, active ? 50 / 3 : 11);
+      this.hitArea = active ? new Rectangle(-3, -4, 38, 41) : new Rectangle(-6, -6, 38, 38);
+      this._syncVisual();
+    }
     _syncVisual() {
       const muted = menuAudio.masterMuted;
       const partial = !muted && (!menuAudio.musicEnabled || !menuAudio.sfxEnabled);
       this._bg.clear();
+      this._icon.visible = !this._niches;
+      if (this._niches) {
+        if (muted || partial) this._bg.moveTo(6, 26).lineTo(26, 6).stroke({ color: muted ? 10106145 : 11832135, width: 3 });
+        return;
+      }
       this._bg.roundRect(0, 0, 26, 26, 6);
       this._bg.fill({ color: muted ? 2758676 : 3876376, alpha: 0.95 });
       this._bg.stroke({ color: muted ? 9197128 : partial ? 9358054 : 13936215, width: 1.2 });
@@ -138693,11 +139036,12 @@ ${message}`;
     };
     window.addEventListener("resize", resize);
     resize();
-    await Promise.all([preloadGameArtAssets(), preloadMenuAssets()]);
+    await Promise.all([preloadGameArtAssets(), preloadMenuAssets(), preloadNiches()]);
     app.stage.sortableChildren = true;
     const scene = new GameScene(app);
     app.stage.addChild(scene);
-    app.stage.addChild(new GlobalSoundButton());
+    const sound = app.stage.addChild(new GlobalSoundButton());
+    app.ticker.add(() => sound.setNiches(scene.usesNichesHud));
     document.getElementById("loading-screen")?.remove();
     window.__SCENE__ = scene;
     window.__GAME_SCENE__ = scene;
