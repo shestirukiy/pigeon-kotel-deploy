@@ -122106,13 +122106,16 @@ ${message}`;
   }
 
   const curve = [
-    [0, 75, 25, 0, 0],
-    [120, 55, 35, 10, 0],
-    [240, 40, 40, 17, 3],
-    [360, 30, 35, 25, 10],
-    [480, 20, 35, 30, 15],
-    [600, 15, 30, 35, 20],
-    [900, 10, 25, 40, 25]
+    [0, 100, 0, 0, 0],
+    [30, 99, 1, 0, 0],
+    [120, 65, 35, 0, 0],
+    [240, 55, 42, 3, 0],
+    [330, 45, 47, 8, 0],
+    [420, 38, 46, 15, 1],
+    [540, 30, 42, 23, 5],
+    [660, 22, 36, 32, 10],
+    [900, 15, 30, 35, 20],
+    [1200, 10, 25, 40, 25]
   ];
   function shares(t) {
     const i = curve.findIndex((row) => row[0] > t);
@@ -122137,9 +122140,23 @@ ${message}`;
       [ItemType.AMPHORA_GOLD, 10, 80],
       [ItemType.CHEST_ANCIENT, 10, 140]
     ],
-    [[ItemType.CHEST_BIG, 9, 200], [ItemType.SARCOPHAGUS, 5, 260]],
-    [[ItemType.COLOSSUS_STATUE, 5, 320], [ItemType.GOLDEN_THRONE, 4, 380], [ItemType.TITAN_COLOSSUS, 3, 440]]
+    [[ItemType.CHEST_BIG, 9, 240], [ItemType.SARCOPHAGUS, 5, 330]],
+    [[ItemType.COLOSSUS_STATUE, 5, 420], [ItemType.GOLDEN_THRONE, 4, 540], [ItemType.TITAN_COLOSSUS, 3, 660]]
   ];
+  function heavyLimit(t) {
+    return t < 360 ? 1 : t < 480 ? 2 : Infinity;
+  }
+  function giantLimit(t) {
+    return t < 600 ? 1 : 2;
+  }
+  function pairSlots(t, slots, pair) {
+    if (pair > ItemType.CHEST_BIG) return slots;
+    if (!groups.some((group) => group.some(([type, , unlock]) => type === pair && t >= unlock))) return [];
+    const giants = slots.filter((s) => s.type <= ItemType.COLOSSUS_STATUE);
+    if (pair <= ItemType.COLOSSUS_STATUE && giants.length >= giantLimit(t)) return giants;
+    const heavy = slots.filter((s) => s.type <= ItemType.CHEST_BIG);
+    return heavy.length >= heavyLimit(t) ? heavy : slots;
+  }
   function weighted(weights, random) {
     let r = random() * weights.reduce((sum, w) => sum + w, 0);
     for (let i = 0; i < weights.length; i++) if ((r -= weights[i]) < 0) return i;
@@ -122154,13 +122171,22 @@ ${message}`;
     }
     for (const item of items) toggle(item.type);
     const expected = weights[3] / 100 * (rainIndex === void 0 ? count : 4);
-    let giants = rainIndex !== void 0 && rainIndex % 4 !== 3 ? 0 : Math.min(2, Math.floor(expected + random()));
+    let giants = rainIndex !== void 0 && rainIndex % 4 !== 3 ? 0 : Math.min(giantLimit(t), Math.floor(expected + random()));
     weights[3] = 0;
+    const limit = heavyLimit(t);
+    let heavy = 0;
+    if (rainIndex === void 0 && limit < count && weights[2]) {
+      const target = (count - giants) * weights[2] / (weights[0] + weights[1] + weights[2]);
+      heavy = Math.min(limit - giants, Math.floor(target + random()));
+      weights[2] = 0;
+    }
     const result = [];
     for (let left = count; left > 0; left--) {
       const giant = giants > 0 && random() < giants / left;
+      const cappedHeavy = !giant && heavy > 0 && random() < heavy / (left - giants);
       if (giant) giants--;
-      const pool = pools[giant ? 3 : weighted(weights, random)];
+      if (cappedHeavy) heavy--;
+      const pool = pools[giant ? 3 : cappedHeavy ? 2 : weighted(weights, random)];
       const pairs = pool.filter(([type2]) => odd.has(type2));
       const type = pairs.length && (giant || random() < 0.48) ? pairs[Math.floor(random() * pairs.length)][0] : pool[weighted(pool.map(([kind, w]) => {
         if (kind === ItemType.GEM_RED && t < 90) return 14;
@@ -127552,8 +127578,7 @@ ${message}`;
         const pair = this.weather.missingPair(this._host.items);
         if (pair !== void 0 && !this._plannedWave.some((d) => d.type === pair && !d.magnet && !d.relic && !d.specialKind)) {
           const slots = this._plannedWave.filter((d) => !d.magnet && !d.relic && !d.specialKind);
-          const giants = slots.filter((d) => d.type <= ItemType.COLOSSUS_STATUE);
-          const options = pair <= ItemType.COLOSSUS_STATUE && giants.length >= 2 ? giants : slots;
+          const options = pairSlots(this._elapsed, slots, pair);
           const slot = options[Math.floor(Math.random() * options.length)];
           if (slot) {
             slot.type = pair;
