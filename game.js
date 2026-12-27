@@ -50515,6 +50515,28 @@ ${parts.join("\n")}
     return sprite;
   }
   const tickAngle = Math.PI / 12;
+  class WheelTrack {
+    positions = [0];
+    at(step) {
+      if (step <= 0) return step;
+      while (this.positions.length <= step) {
+        const start = this.positions.length - 1;
+        const gaps = start === 0 ? [1, 1.25] : start === 2 ? [0.75, 0.75, 1.25, 1] : start < 12 ? [0.75, 1.25, 1, 0.75, 1.25, 1] : [0.5, 0.75, 1, 1, 1.25, 1.5];
+        for (let i = gaps.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [gaps[i], gaps[j]] = [gaps[j], gaps[i]];
+        }
+        for (const gap of gaps) this.positions.push(this.positions[this.positions.length - 1] + gap);
+      }
+      return this.positions[step];
+    }
+    gap(step) {
+      return this.at(step + 1) - this.at(step);
+    }
+    scale(step) {
+      return Math.min(1, Math.min(this.gap(step - 1), this.gap(step)) * 1.1) / 3;
+    }
+  }
   const stopAngle = -31.72 * Math.PI / 180;
   const variants = [1, 4, 0, 3, 5, 2, 4, 3, 1, 5, 0, 2, 3, 4, 5, 1, 2, 0, 4, 2, 1, 3, 0, 5];
   const shadows = [1183011, 2297629, 1707026];
@@ -50602,11 +50624,9 @@ ${parts.join("\n")}
       }
       this.seedCount = count;
     }
-    slots = variants.map((_, slot) => {
+    slots = variants.map(() => {
       const peg = nicheSprite("base0", 0, 0, 0);
       peg.anchor.set(0.5);
-      peg.rotation = slot * tickAngle + stopAngle;
-      peg.position.set(Math.sin(peg.rotation) * 388 / 3, -Math.cos(peg.rotation) * 388 / 3);
       return peg;
     });
     constructor() {
@@ -50631,7 +50651,7 @@ ${parts.join("\n")}
     invalidateSlots() {
       this.lastStep = -1;
     }
-    sync(emitted, mode, event) {
+    sync(emitted, mode, track, event) {
       this.shadow.rotation = this.rotor.rotation;
       if (this.lastStep === emitted && this.lastMode === mode) return;
       this.lastStep = emitted;
@@ -50640,7 +50660,11 @@ ${parts.join("\n")}
         const slot = (emitted + i + 12) % 24;
         const step = emitted + i - 12;
         const name = step <= emitted ? "scar" + slot % 3 : event(step) ?? "base" + variants[slot];
-        this.slots[slot].texture = nicheTexture(name, Math.max(0, this.theme));
+        const peg = this.slots[slot];
+        peg.texture = nicheTexture(name, Math.max(0, this.theme));
+        peg.rotation = (track?.at(step) ?? step) * tickAngle + stopAngle;
+        peg.position.set(Math.sin(peg.rotation) * 388 / 3, -Math.cos(peg.rotation) * 388 / 3);
+        peg.scale.set(track?.scale(step) ?? 1 / 3);
       }
     }
     fragment(step, event) {
@@ -58910,6 +58934,7 @@ ${parts.join("\n")}
     strip: "HOLD-TO-FLY.png",
     counter: "CoinBar_Plate.png",
     mainMenu: "consus-seeds-menu.png",
+    gameTitle: "treasures-of-consus.png",
     seed: "../items/seed.png",
     start: "start-game.png",
     again: "play-again.png",
@@ -58937,7 +58962,7 @@ ${parts.join("\n")}
   async function loadMenuEntry(name, file) {
     if (textures$1.has(name)) return;
     const texture = await Assets.load(menuAssetUrl(file));
-    if (name.startsWith("stone") || name === "tutorialPaper" || name === "tutorialQuestion") {
+    if (name === "gameTitle" || name.startsWith("stone") || name === "tutorialPaper" || name === "tutorialQuestion") {
       texture.source.autoGenerateMipmaps = true;
     }
     textures$1.set(name, texture);
@@ -101388,7 +101413,7 @@ ${parts.join("\n")}
     startButton;
     checkmark = new Graphics();
     age = 0;
-    title;
+    title = new Container();
     constructor(onStartGame, initialTutorialEnabled = false) {
       super();
       this._tutorialEnabled = initialTutorialEnabled;
@@ -101398,11 +101423,12 @@ ${parts.join("\n")}
       this.on("pointerup", (event) => event.stopPropagation());
       this.addChild(menuBackdrop());
       this.addChild(new Graphics().rect(0, 0, GAME_W, 144).fill({ color: 3876377, alpha: 0.35 }));
-      const title = new Text({ text: "CONSUS’\nTREASURE", style: { fontFamily: "Caesar Dressing", fontSize: 34, fill: 16770723, align: "center", lineHeight: 40, stroke: { color: 6043164, width: 4 }, dropShadow: { color: 2759440, alpha: 0.7, blur: 4, distance: 3 } } });
-      title.anchor.set(0.5);
-      title.position.set(GAME_W / 2, 78);
-      this.addChild(title);
-      this.title = title;
+      const logo = new Sprite(menuTexture("gameTitle"));
+      logo.anchor.set(0.5);
+      logo.setSize(357, 112);
+      this.title.position.set(GAME_W / 2, 95);
+      this.title.addChild(logo);
+      this.addChild(this.title);
       this.addChild(menuFooter(582));
       this.startButton = new MenuButton("Start Game", 274, 105, () => onStartGame(this._tutorialEnabled), 0, true, 24, "start");
       this.startButton.position.set(GAME_W / 2, 625);
@@ -101432,7 +101458,6 @@ ${parts.join("\n")}
       button.addChildAt(new Graphics().roundRect(-23, -18, 46, 36, 7).fill(3483423).stroke({ color: 15188601, width: 1.5 }), 0);
       const refreshLanguage = () => {
         button.setText(language.toUpperCase());
-        title.text = tr("СОКРОВИЩЕ\nКОНСА", "CONSUS’\nTREASURE");
         label.text = tr("Обучение", "Tutorial");
         checkbox.x = (GAME_W - 33 - label.width) / 2;
       };
@@ -122345,8 +122370,8 @@ ${message}`;
     }
   }
 
-  const CUP_SEED_MILESTONES = [32, 64, 100, 148, 208, 288];
-  const CUP_SEED_LATE_STEP = 120;
+  const CUP_SEED_MILESTONES = [12, 28, 48, 76, 112, 160];
+  const CUP_SEED_LATE_STEP = 70;
   function earlyDropSeeds(elapsedSec, forfeitedSec, nextWave) {
     if (forfeitedSec < 0.8) return 0;
     const cap = nextWave <= 3 ? 1 : nextWave <= 6 ? 2 : elapsedSec >= 900 ? 8 : elapsedSec >= 600 ? 7 : elapsedSec >= 440 ? 6 : elapsedSec >= 320 ? 5 : elapsedSec >= 200 ? 4 : 3;
@@ -124730,13 +124755,17 @@ ${message}`;
   const WEATHER_ORDER = ["gold", "frost", "storm"];
   class WheelSchedule {
     lastStep = 0;
+    deferredSteps = 0;
     events = /* @__PURE__ */ new Map();
     at(step) {
       while (this.lastStep < step) {
         const index = this.events.size;
         const gap = OPENING_GAPS[index] ?? REPEATING_GAPS[(index - OPENING_GAPS.length) % REPEATING_GAPS.length];
         const jitter = Math.floor(Math.random() * 3) - 1;
-        this.lastStep += Math.max(2, gap + jitter);
+        const rolled = Math.max(2, gap + jitter);
+        const pair = index === 5 || index === 10 || index === 15 || index >= OPENING_GAPS.length && (index - OPENING_GAPS.length) % REPEATING_GAPS.length === 1;
+        this.lastStep += pair ? 1 : rolled + this.deferredSteps;
+        this.deferredSteps = pair ? rolled - 1 : 0;
         this.events.set(this.lastStep, WEATHER_ORDER[index % WEATHER_ORDER.length]);
       }
       return this.events.get(step);
@@ -125600,6 +125629,14 @@ ${message}`;
     _cutsceneManualPreview = false;
     // Режим сброса: 'timer' (таймер), 'hybrid' (таймер + ранний сброс колесом за семечки), 'wheel' (только колесо действий)
     _dropMode = "wheel";
+    track = new WheelTrack();
+    advance = null;
+    get wheelPosition() {
+      return this._dropMode === "wheel" ? this.track.at(this._wheelEmitted) : this._wheelEmitted;
+    }
+    get wheelGap() {
+      return this._dropMode === "wheel" ? this.track.gap(this._wheelEmitted) : 1;
+    }
     _wheelProgress = 0;
     _wheelStepPx = 190;
     schedule = new WheelSchedule();
@@ -126064,7 +126101,7 @@ ${message}`;
       this._rushLanes = [];
       this._lastRushLane = -1;
       this._wheelProgress = 0;
-      this._wheelTickMark = Math.floor(this._wheelEmitted * 4);
+      this._wheelTickMark = Math.floor(this.wheelPosition * 4);
       this._pendingWheelRollback = null;
       this._wheelMagicFx.clear();
       this._wheelLastDrag = null;
@@ -126084,11 +126121,12 @@ ${message}`;
       return { gold: "event0", frost: "event1", storm: "event2" }[weather];
     }
     _syncWheelSlots() {
-      this.niches.sync(this._wheelEmitted, this._dropMode, (step) => this._eventMark(step));
+      this.niches.sync(this._wheelEmitted - (this.advance ? 1 : 0), this._dropMode, this._dropMode === "wheel" ? this.track : null, (step) => this._eventMark(step));
     }
     _spawnFallingWheelMark(stepIndex) {
       if (stepIndex <= 0 || !this._wheelDial?.visible) return;
       const mark = this.niches.fragment(stepIndex, this._eventMark(stepIndex));
+      if (this._dropMode === "wheel") mark.scale.set(this.track.scale(stepIndex));
       this._wheelFallLayer.addChild(mark);
       this._fallingMarks.push({
         view: mark,
@@ -126162,7 +126200,7 @@ ${message}`;
     }
     _computeEarlyDropSeeds() {
       if (this._rushTimer > 0) return 0;
-      const forfeitedSec = this._dropMode === "wheel" ? Math.max(0, (1 - Math.max(0, this._wheelProgress)) * 3) : Math.max(0, this._waveTimer);
+      const forfeitedSec = this._dropMode === "wheel" ? Math.max(0, (1 - Math.max(0, this._wheelProgress / this.wheelGap)) * 3) : Math.max(0, this._waveTimer);
       return earlyDropSeeds(this._elapsed, forfeitedSec, this._waveNumber + 1);
     }
     _dropBonusSeedsFromTop(count, fromWheelButton = false) {
@@ -126287,7 +126325,7 @@ ${message}`;
     onHerculesBeat() {
       if (!this.isActive || this._deathTriggered || this._dropMode !== "wheel" || this._rushTimer > 0 || this._burstQueue.length || this._wheelFreezeTimer > 0) return;
       this._wheelProgress += 0.1 * (this._host.magicPauseSeconds > 0 ? HOURGLASS_SLOWMO_SCALE : 1);
-      if (Math.abs(1 - this._wheelProgress) < 1e-12) this._wheelProgress = 1;
+      if (Math.abs(this.wheelGap - this._wheelProgress) < 1e-12) this._wheelProgress = this.wheelGap;
     }
     _getWheelCostMult() {
       const w = this._wheelEmitted;
@@ -126366,9 +126404,14 @@ ${message}`;
       this._pendingWheelRollback = null;
       this._wheelProgress = 0;
       this._wheelEmitted++;
-      this._wheelTickMark = Math.floor(this._wheelEmitted * 4);
-      this._spawnFallingWheelMark(this._wheelEmitted);
-      this._wheelVel -= 2.8;
+      this._wheelTickMark = Math.floor(this.wheelPosition * 4);
+      if (this._dropMode === "wheel") {
+        this.advance = { from: this._wheelAngle, elapsed: 0 };
+        this._wheelVel = 0;
+      } else {
+        this._spawnFallingWheelMark(this._wheelEmitted);
+        this._wheelVel -= 2.8;
+      }
       wheelAudio.playAdvanceButton();
       this._engageDropMechanism(true);
       this._waveNumber++;
@@ -126385,8 +126428,9 @@ ${message}`;
     _setDropMode(mode) {
       if (this._dropMode === mode) return;
       this._dropMode = mode;
+      this.advance = null;
       this._wheelProgress = 0;
-      this._wheelTickMark = Math.floor(this._wheelEmitted * 4);
+      this._wheelTickMark = Math.floor(this.wheelPosition * 4);
       this._pendingWheelRollback = null;
       wheelAudio.cancelScheduled();
       this._wheelLastDrag = null;
@@ -126435,6 +126479,8 @@ ${message}`;
       this._burialBreatherCooldown = 0;
       this._wheelProgress = 0;
       this.schedule = new WheelSchedule();
+      this.track = new WheelTrack();
+      this.advance = null;
       this.niches.invalidateSlots();
       this._wheelEmitted = 0;
       this._wheelAngle = this._wheelRotor.rotation = 0;
@@ -127005,12 +127051,13 @@ ${message}`;
             } else {
               this._wheelLastDrag = null;
             }
-            this._telegraphShown = this._wheelProgress >= 0.55;
-            if (this._wheelProgress >= 1) {
-              this._wheelProgress -= 1;
+            this._telegraphShown = this._wheelProgress >= 0.55 * this.wheelGap;
+            if (this._wheelProgress + 1e-12 >= this.wheelGap) {
+              this._wheelProgress = Math.max(0, this._wheelProgress - this.wheelGap);
               this._wheelEmitted++;
               this._spawnFallingWheelMark(this._wheelEmitted);
-              this._wheelVel -= 1.8;
+              this._wheelAngle = -this.wheelPosition * tickAngle;
+              this._wheelVel = 0;
               wheelAudio.playStepDetent();
               this._engageDropMechanism(false);
               this._waveNumber++;
@@ -127042,23 +127089,38 @@ ${message}`;
               const actual = before - this._wheelProgress;
               if (actual > 0.05) {
                 this._wheelVel += 1.4 + actual * 1.4;
-                this._wheelTickMark = Math.floor((this._wheelEmitted + this._wheelProgress) * 4);
+                this._wheelTickMark = Math.floor((this.wheelPosition + this._wheelProgress) * 4);
                 wheelAudio.playRollback(Math.max(1, actual * 2));
                 this._syncWheelSlots();
               }
             }
           }
         }
-        const curTickMark = Math.floor((this._wheelEmitted + this._wheelProgress) * 4);
+        const curTickMark = Math.floor((this.wheelPosition + this._wheelProgress) * 4);
         if (this._rushTimer <= 0 && curTickMark > this._wheelTickMark) {
           wheelAudio.playTick(Math.min(1, Math.abs(this._wheelVel) / 2.2 + 0.35));
         }
         this._wheelTickMark = curTickMark;
-        const rushFrac = this._rushTimer > 0 ? Math.max(0, Math.min(1, 1 - this._rushWaveTimer / RUSH_RAIN_INTERVAL_SEC)) * 0.35 : Math.min(1, this._wheelProgress);
-        const targetAngle = -(this._wheelEmitted + rushFrac) * tickAngle;
+        const rushFrac = this._rushTimer > 0 ? Math.max(0, Math.min(1, 1 - this._rushWaveTimer / RUSH_RAIN_INTERVAL_SEC)) * 0.35 : Math.min(this.wheelGap, this._wheelProgress);
+        const targetAngle = -(this.wheelPosition + rushFrac) * tickAngle;
         const step = Math.min(0.05, Math.max(0, dtSeconds));
         this._wheelVel += ((targetAngle - this._wheelAngle) * 95 - this._wheelVel * 11) * step;
         this._wheelAngle += this._wheelVel * step;
+        if (this._wheelAngle < targetAngle && this._wheelVel < 0) {
+          this._wheelAngle = targetAngle;
+          this._wheelVel = 0;
+        }
+        if (this.advance) {
+          this.advance.elapsed += dtSeconds;
+          const t = Math.min(1, this.advance.elapsed / 0.14);
+          const end = -this.wheelPosition * tickAngle;
+          this._wheelAngle = this.advance.from + (end - this.advance.from) * t * (2 - t);
+          this._wheelVel = 0;
+          if (t === 1) {
+            this.advance = null;
+            this._spawnFallingWheelMark(this._wheelEmitted);
+          }
+        }
         if (this._wheelRotor) this._wheelRotor.rotation = this._wheelAngle;
         this._syncWheelSlots();
         this._updateFallingWheelMarks(dtSeconds);
@@ -127574,7 +127636,7 @@ ${message}`;
     }
     _checkAutoRankUpgrade() {
       const seeds = this._displayedSeeds;
-      const targetLevel = getTargetRankForSeeds(seeds);
+      const targetLevel = Math.min(getTargetRankForSeeds(seeds), this._levelUpsDone + 1);
       if (targetLevel > this._levelUpsDone && this._cutsceneAge === null && this._upgradeChoiceOverlay === null) {
         this._cutsceneTargetRank = targetLevel;
         this._cutsceneApplied = false;
@@ -127778,7 +127840,7 @@ ${message}`;
         this._telegraphSprites[i].visible = false;
       }
       if (activeDrops.length === 0) return;
-      const ratio = this._burstQueue.length > 0 ? 1 : this._rushTimer > 0 ? Math.max(0, Math.min(1, 1 - this._rushWaveTimer / TELEGRAPH_LEAD_SEC)) : this._dropMode === "wheel" ? Math.max(0, Math.min(1, (this._wheelProgress - 0.55) / 0.45)) : Math.max(0, Math.min(1, 1 - this._waveTimer / TELEGRAPH_LEAD_SEC));
+      const ratio = this._burstQueue.length > 0 ? 1 : this._rushTimer > 0 ? Math.max(0, Math.min(1, 1 - this._rushWaveTimer / TELEGRAPH_LEAD_SEC)) : this._dropMode === "wheel" ? Math.max(0, Math.min(1, (this._wheelProgress / this.wheelGap - 0.55) / 0.45)) : Math.max(0, Math.min(1, 1 - this._waveTimer / TELEGRAPH_LEAD_SEC));
       const topY = WALL_W + 25;
       activeDrops.forEach((drop, idx) => {
         const x = drop.x;
