@@ -122398,6 +122398,27 @@ ${message}`;
 
   const CUP_SEED_MILESTONES = [12, 28, 48, 76, 112, 160];
   const CUP_SEED_LATE_STEP = 70;
+  const dragCurve = [
+    [0, 650],
+    [5, 600],
+    [10, 550],
+    [20, 475],
+    [40, 380],
+    [60, 320],
+    [100, 260]
+  ];
+  function wheelDragStepPx(drops) {
+    for (let i = 1; i < dragCurve.length; i++) {
+      const [end, to] = dragCurve[i];
+      if (drops > end) continue;
+      const [start, from] = dragCurve[i - 1];
+      return from + (to - from) * (drops - start) / (end - start);
+    }
+    return dragCurve[dragCurve.length - 1][1];
+  }
+  function wheelDropReserve(gap, progress) {
+    return Math.max(0, gap - progress) * 3;
+  }
   function earlyDropSeeds(elapsedSec, forfeitedSec, nextWave) {
     if (forfeitedSec < 0.8) return 0;
     const cap = nextWave <= 3 ? 1 : nextWave <= 6 ? 2 : elapsedSec >= 900 ? 8 : elapsedSec >= 600 ? 7 : elapsedSec >= 440 ? 6 : elapsedSec >= 320 ? 5 : elapsedSec >= 200 ? 4 : 3;
@@ -125664,7 +125685,7 @@ ${message}`;
       return this._dropMode === "wheel" ? this.track.gap(this._wheelEmitted) : 1;
     }
     _wheelProgress = 0;
-    _wheelStepPx = 190;
+    _wheelStepPx = wheelDragStepPx(0);
     schedule = new WheelSchedule();
     _wheelEmitted = 0;
     _wheelAngle = 0;
@@ -126226,7 +126247,7 @@ ${message}`;
     }
     _computeEarlyDropSeeds() {
       if (this._rushTimer > 0) return 0;
-      const forfeitedSec = this._dropMode === "wheel" ? Math.max(0, (1 - Math.max(0, this._wheelProgress / this.wheelGap)) * 3) : Math.max(0, this._waveTimer);
+      const forfeitedSec = this._dropMode === "wheel" ? wheelDropReserve(this.wheelGap, this._wheelProgress) : Math.max(0, this._waveTimer);
       return earlyDropSeeds(this._elapsed, forfeitedSec, this._waveNumber + 1);
     }
     _dropBonusSeedsFromTop(count, fromWheelButton = false) {
@@ -126353,7 +126374,7 @@ ${message}`;
       this._wheelProgress += 0.1 * (this._host.magicPauseSeconds > 0 ? HOURGLASS_SLOWMO_SCALE : 1);
       if (Math.abs(this.wheelGap - this._wheelProgress) < 1e-12) this._wheelProgress = this.wheelGap;
     }
-    _getWheelCostMult() {
+    _getMergeCostMult() {
       const w = this._wheelEmitted;
       if (w <= 2) return 0.45;
       if (w <= 10) return 0.45 + (w - 2) / 8 * 0.55;
@@ -126425,7 +126446,7 @@ ${message}`;
         return;
       }
       this._tutorial.onEarlyDropClicked();
-      const seedBonus = Math.max(this._computeEarlyDropSeeds(), this._displayedEarlyDropBonus);
+      const seedBonus = this._displayedEarlyDropBonus;
       this._displayedEarlyDropBonus = 0;
       this._pendingWheelRollback = null;
       this._wheelProgress = 0;
@@ -126677,7 +126698,7 @@ ${message}`;
         if (!wasPrologue && this._dropMode === "wheel" && this._rushTimer <= 0 && this._burstQueue.length === 0 && this._wheelFreezeTimer <= 0) {
           const mass = ITEMS[sourceType]?.physics?.mass ?? 8;
           const slowMult = this._host.magicPauseSeconds > 0 ? HOURGLASS_SLOWMO_SCALE : 1;
-          const costMult = this._getWheelCostMult();
+          const costMult = this._getMergeCostMult();
           const massNudge = Math.min(0.28, 0.04 + Math.sqrt(mass) * 0.018) * slowMult * costMult;
           this._wheelProgress += massNudge;
           this._wheelVel -= 0.45 * slowMult * costMult;
@@ -127070,7 +127091,8 @@ ${message}`;
                 );
                 if (rawDist >= 0.8) {
                   const clampedDist = wheelDragDistance(rawDist, dragging.isSpecialArtifact);
-                  this._wheelProgress += clampedDist / Math.max(40, this._wheelStepPx) * hourglassWheelMult * this._getWheelCostMult();
+                  const stepPx = wheelDragStepPx(this._wheelEmitted) * (this._wheelStepPx / wheelDragStepPx(0));
+                  this._wheelProgress += clampedDist / stepPx * hourglassWheelMult;
                 }
               }
               this._wheelLastDrag = { item: dragging, x: dragging.x, y: dragging.y };
@@ -128986,9 +129008,9 @@ ${message}`;
         }
       );
       this._wheelStepRowEl = addSlider(
-        tr("Шаг колеса", "Wheel step"),
+        tr("Шаг колеса на старте", "Initial wheel step"),
         80,
-        360,
+        1e3,
         10,
         this._wheelStepPx,
         (v) => `${v} px`,
